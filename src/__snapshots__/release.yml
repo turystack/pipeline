@@ -1,0 +1,1199 @@
+# generated — do not edit
+# Source: pipeline/pipeline.ts and infra/infra.ts, rendered by @turystack/pipeline.
+# Change a declaration and run pnpm pipeline:generate; pnpm pipeline:check
+# fails on any difference between this file and what the declarations render.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - v*
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  staging-deploy-infra:
+    name: Staging Deploy · Infra
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs: []
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Infra
+        run: pnpm exec turystack-infra up --stage stg --image ${{ github.sha }}
+
+  staging-deploy-database-migration:
+    name: Staging Deploy · Database Migration
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-infra
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Run Migration
+        run: pnpm exec turystack-infra migrate --stage stg
+
+  staging-deploy-app-api:
+    name: Staging Deploy · api
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-database-migration
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy API
+        run: pnpm exec turystack-infra deploy-api --stage stg --image ${{ github.sha }}
+
+  staging-deploy-app-auth:
+    name: Staging Deploy · auth
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage stg --app auth --sha ${{ github.sha }}
+
+  staging-deploy-app-backoffice:
+    name: Staging Deploy · backoffice
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage stg --app backoffice --sha ${{ github.sha }}
+
+  staging-deploy-app-blueprint:
+    name: Staging Deploy · blueprint
+    concurrency:
+      group: blueprint-stg
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Blueprint
+        run: pnpm exec turystack-infra deploy-blueprint --stage stg --sha ${{ github.sha }}
+
+  staging-deploy-app-console:
+    name: Staging Deploy · console
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage stg --app console --sha ${{ github.sha }}
+
+  staging-deploy-app-customer:
+    name: Staging Deploy · customer
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage stg --app customer --sha ${{ github.sha }}
+
+  staging-record-deployment:
+    name: Staging Record Deployment
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - staging-deploy-app-api
+      - staging-deploy-app-auth
+      - staging-deploy-app-backoffice
+      - staging-deploy-app-blueprint
+      - staging-deploy-app-console
+      - staging-deploy-app-customer
+    environment: stg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Record Deployment
+        run: pnpm exec turystack-infra record --stage stg --sha ${{ github.sha }}
+
+  staging-e2e-smoke-app-api:
+    name: Staging E2E Smoke · api
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - staging-record-deployment
+    environment: stg-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: stg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/api^..." run --if-present build
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/api run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-stg-app-api
+          if-no-files-found: ignore
+          path: apps/api/e2e-results
+          retention-days: 14
+
+  staging-e2e-smoke-app-auth:
+    name: Staging E2E Smoke · auth
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - staging-record-deployment
+    environment: stg-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: stg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/auth^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/auth
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/auth run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-stg-app-auth
+          if-no-files-found: ignore
+          path: apps/auth/e2e-results
+          retention-days: 14
+
+  staging-e2e-smoke-app-backoffice:
+    name: Staging E2E Smoke · backoffice
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - staging-record-deployment
+    environment: stg-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: stg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/backoffice^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/backoffice
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/backoffice run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-stg-app-backoffice
+          if-no-files-found: ignore
+          path: apps/backoffice/e2e-results
+          retention-days: 14
+
+  staging-e2e-smoke-app-console:
+    name: Staging E2E Smoke · console
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - staging-record-deployment
+    environment: stg-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: stg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/console^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/console
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/console run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-stg-app-console
+          if-no-files-found: ignore
+          path: apps/console/e2e-results
+          retention-days: 14
+
+  staging-e2e-smoke-app-customer:
+    name: Staging E2E Smoke · customer
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - staging-record-deployment
+    environment: stg-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: stg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/customer^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/customer
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/customer run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-stg-app-customer
+          if-no-files-found: ignore
+          path: apps/customer/e2e-results
+          retention-days: 14
+
+  promote:
+    name: Promote
+    needs:
+      - staging-e2e-smoke-app-api
+      - staging-e2e-smoke-app-auth
+      - staging-e2e-smoke-app-backoffice
+      - staging-e2e-smoke-app-console
+      - staging-e2e-smoke-app-customer
+    environment: prd-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Approve Promotion
+        run: 'echo "${{ github.ref_name }} (${{ github.sha }}) passed Staging: promoted to Production."'
+
+  production-deploy-infra:
+    name: Production Deploy · Infra
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - promote
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Infra
+        run: pnpm exec turystack-infra up --stage prd --image ${{ github.sha }}
+
+  production-deploy-database-migration:
+    name: Production Deploy · Database Migration
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-infra
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Run Migration
+        run: pnpm exec turystack-infra migrate --stage prd
+
+  production-deploy-app-api:
+    name: Production Deploy · api
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-database-migration
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy API
+        run: pnpm exec turystack-infra deploy-api --stage prd --image ${{ github.sha }}
+
+  production-deploy-app-auth:
+    name: Production Deploy · auth
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage prd --app auth --sha ${{ github.sha }}
+
+  production-deploy-app-backoffice:
+    name: Production Deploy · backoffice
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage prd --app backoffice --sha ${{ github.sha }}
+
+  production-deploy-app-blueprint:
+    name: Production Deploy · blueprint
+    concurrency:
+      group: blueprint-prd
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Blueprint
+        run: pnpm exec turystack-infra deploy-blueprint --stage prd --sha ${{ github.sha }}
+
+  production-deploy-app-console:
+    name: Production Deploy · console
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage prd --app console --sha ${{ github.sha }}
+
+  production-deploy-app-customer:
+    name: Production Deploy · customer
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage prd --app customer --sha ${{ github.sha }}
+
+  production-record-deployment:
+    name: Production Record Deployment
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - production-deploy-app-api
+      - production-deploy-app-auth
+      - production-deploy-app-backoffice
+      - production-deploy-app-blueprint
+      - production-deploy-app-console
+      - production-deploy-app-customer
+    environment: prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Rollback Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Record Deployment
+        run: pnpm exec turystack-infra record --stage prd --sha ${{ github.sha }}
+
+  production-e2e-smoke-app-api:
+    name: Production E2E Smoke · api
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - production-record-deployment
+    environment: prd-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: prd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/api^..." run --if-present build
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/api run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-prd-app-api
+          if-no-files-found: ignore
+          path: apps/api/e2e-results
+          retention-days: 14
+
+  production-e2e-smoke-app-auth:
+    name: Production E2E Smoke · auth
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - production-record-deployment
+    environment: prd-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: prd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/auth^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/auth
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/auth run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-prd-app-auth
+          if-no-files-found: ignore
+          path: apps/auth/e2e-results
+          retention-days: 14
+
+  production-e2e-smoke-app-backoffice:
+    name: Production E2E Smoke · backoffice
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - production-record-deployment
+    environment: prd-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: prd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/backoffice^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/backoffice
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/backoffice run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-prd-app-backoffice
+          if-no-files-found: ignore
+          path: apps/backoffice/e2e-results
+          retention-days: 14
+
+  production-e2e-smoke-app-console:
+    name: Production E2E Smoke · console
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - production-record-deployment
+    environment: prd-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: prd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/console^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/console
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/console run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-prd-app-console
+          if-no-files-found: ignore
+          path: apps/console/e2e-results
+          retention-days: 14
+
+  production-e2e-smoke-app-customer:
+    name: Production E2E Smoke · customer
+    permissions:
+      contents: read
+      id-token: write
+    needs:
+      - production-record-deployment
+    environment: prd-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: prd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/customer^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/customer
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/customer run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-prd-app-customer
+          if-no-files-found: ignore
+          path: apps/customer/e2e-results
+          retention-days: 14

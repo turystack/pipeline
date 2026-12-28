@@ -1,0 +1,1644 @@
+# generated — do not edit
+# Source: pipeline/pipeline.ts and infra/infra.ts, rendered by @turystack/pipeline.
+# Change a declaration and run pnpm pipeline:generate; pnpm pipeline:check
+# fails on any difference between this file and what the declarations render.
+
+name: Main
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: Setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+  affected-projects:
+    name: Affected Projects
+    needs:
+      - setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      projects: ${{ steps.affected-projects.outputs.projects }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: List Affected Projects
+        id: affected-projects
+        run: pnpm exec turystack-pipeline affected --base ${{ github.event.before }}
+
+  package-build:
+    name: Package Build
+    needs:
+      - affected-projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build Packages
+        run: pnpm --filter "./domains/*" --filter "./packages/*" run --if-present build
+      - name: Upload Package Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-build
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |-
+            domains/*/dist
+            packages/*/dist
+          retention-days: 1
+
+  static-checks:
+    name: Static Checks
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Biome
+        run: pnpm check
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Contract Sync
+        run: |-
+          pnpm api:generate
+          changes="$(git status --porcelain --untracked-files=all -- apps/api/openapi 'apps/*/src/~sdk' 'apps/*/e2e/~sdk')"
+          if [ -n "$changes" ]; then
+            echo "::error::The contract is out of date: run pnpm api:generate and commit what it writes."
+            echo "$changes"
+            exit 1
+          fi
+      - name: Pipeline Sync
+        run: 'pnpm pipeline:check'
+      - name: Infra Sync
+        run: 'pnpm infra:check'
+
+  pattern-gates:
+    name: Pattern Gates
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Pattern Gates
+        run: pnpm exec turystack-proof structure
+
+  unit-tests-app-api:
+    name: Unit Tests · api
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./apps/api run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-app-api
+          if-no-files-found: error
+          path: apps/api/coverage
+          retention-days: 7
+
+  unit-tests-app-auth:
+    name: Unit Tests · auth
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./apps/auth run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-app-auth
+          if-no-files-found: error
+          path: apps/auth/coverage
+          retention-days: 7
+
+  unit-tests-app-backoffice:
+    name: Unit Tests · backoffice
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./apps/backoffice run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-app-backoffice
+          if-no-files-found: error
+          path: apps/backoffice/coverage
+          retention-days: 7
+
+  unit-tests-app-console:
+    name: Unit Tests · console
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./apps/console run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-app-console
+          if-no-files-found: error
+          path: apps/console/coverage
+          retention-days: 7
+
+  unit-tests-app-customer:
+    name: Unit Tests · customer
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./apps/customer run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-app-customer
+          if-no-files-found: error
+          path: apps/customer/coverage
+          retention-days: 7
+
+  unit-tests-domain-iam:
+    name: Unit Tests · iam
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'domains/iam') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      TEST_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./domains/iam run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-domain-iam
+          if-no-files-found: error
+          path: domains/iam/coverage
+          retention-days: 7
+
+  unit-tests-package-oauth-clients:
+    name: Unit Tests · oauth-clients
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'packages/oauth-clients') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./packages/oauth-clients run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-package-oauth-clients
+          if-no-files-found: error
+          path: packages/oauth-clients/coverage
+          retention-days: 7
+
+  unit-tests-package-web-ui:
+    name: Unit Tests · web-ui
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'packages/web-ui') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Unit Tests
+        run: 'pnpm --filter ./packages/web-ui run test:coverage'
+      - name: Upload Unit Tests Coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit-tests-package-web-ui
+          if-no-files-found: error
+          path: packages/web-ui/coverage
+          retention-days: 7
+
+  e2e-tests-app-api:
+    name: E2E Tests · api
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/api run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-api
+          if-no-files-found: warn
+          path: apps/api/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-auth:
+    name: E2E Tests · auth
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/auth
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/auth run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-auth
+          if-no-files-found: warn
+          path: apps/auth/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-backoffice:
+    name: E2E Tests · backoffice
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/backoffice
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/backoffice run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-backoffice
+          if-no-files-found: warn
+          path: apps/backoffice/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-console:
+    name: E2E Tests · console
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/console
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/console run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-console
+          if-no-files-found: warn
+          path: apps/console/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-customer:
+    name: E2E Tests · customer
+    if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') }}
+    needs:
+      - affected-projects
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/customer
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/customer run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-customer
+          if-no-files-found: warn
+          path: apps/customer/e2e-results
+          retention-days: 7
+
+  app-build-app-api:
+    name: App Build · api
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/api run build
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Store Image
+        run: pnpm exec turystack-infra image --sha ${{ github.sha }}
+
+  app-build-app-auth:
+    name: App Build · auth
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/auth run build
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Store Artifact
+        run: pnpm exec turystack-infra artifact upload --app auth --sha ${{ github.sha }} --from apps/auth/dist
+
+  app-build-app-backoffice:
+    name: App Build · backoffice
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/backoffice run build
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Store Artifact
+        run: pnpm exec turystack-infra artifact upload --app backoffice --sha ${{ github.sha }} --from apps/backoffice/dist
+
+  app-build-app-blueprint:
+    name: App Build · blueprint
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/blueprint run build
+
+  app-build-app-console:
+    name: App Build · console
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/console run build
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Store Artifact
+        run: pnpm exec turystack-infra artifact upload --app console --sha ${{ github.sha }} --from apps/console/dist
+
+  app-build-app-customer:
+    name: App Build · customer
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    needs:
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: App Build
+        run: pnpm --filter ./apps/customer run build
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Store Artifact
+        run: pnpm exec turystack-infra artifact upload --app customer --sha ${{ github.sha }} --from apps/customer/dist
+
+  deploy-infra:
+    name: Deploy · Infra
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - app-build-app-api
+      - app-build-app-auth
+      - app-build-app-backoffice
+      - app-build-app-blueprint
+      - app-build-app-console
+      - app-build-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Infra
+        run: pnpm exec turystack-infra up --stage dev --image ${{ github.sha }}
+
+  deploy-database-migration:
+    name: Deploy · Database Migration
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-infra
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Run Migration
+        run: pnpm exec turystack-infra migrate --stage dev
+
+  deploy-app-api:
+    name: Deploy · api
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-database-migration
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy API
+        run: pnpm exec turystack-infra deploy-api --stage dev --image ${{ github.sha }}
+
+  deploy-app-auth:
+    name: Deploy · auth
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage dev --app auth --sha ${{ github.sha }}
+
+  deploy-app-backoffice:
+    name: Deploy · backoffice
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage dev --app backoffice --sha ${{ github.sha }}
+
+  deploy-app-blueprint:
+    name: Deploy · blueprint
+    concurrency:
+      group: blueprint-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Blueprint
+        run: pnpm exec turystack-infra deploy-blueprint --stage dev --sha ${{ github.sha }}
+
+  deploy-app-console:
+    name: Deploy · console
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage dev --app console --sha ${{ github.sha }}
+
+  deploy-app-customer:
+    name: Deploy · customer
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage dev --app customer --sha ${{ github.sha }}
+
+  record-deployment:
+    name: Record Deployment
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - deploy-app-api
+      - deploy-app-auth
+      - deploy-app-backoffice
+      - deploy-app-blueprint
+      - deploy-app-console
+      - deploy-app-customer
+    environment: dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Record Deployment
+        run: pnpm exec turystack-infra record --stage dev --sha ${{ github.sha }}
+
+  e2e-smoke-app-api:
+    name: E2E Smoke · api
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - record-deployment
+    environment: dev-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/api^..." run --if-present build
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/api run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-dev-app-api
+          if-no-files-found: ignore
+          path: apps/api/e2e-results
+          retention-days: 14
+
+  e2e-smoke-app-auth:
+    name: E2E Smoke · auth
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - record-deployment
+    environment: dev-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/auth^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/auth
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/auth run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-dev-app-auth
+          if-no-files-found: ignore
+          path: apps/auth/e2e-results
+          retention-days: 14
+
+  e2e-smoke-app-backoffice:
+    name: E2E Smoke · backoffice
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - record-deployment
+    environment: dev-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/backoffice^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/backoffice
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/backoffice run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-dev-app-backoffice
+          if-no-files-found: ignore
+          path: apps/backoffice/e2e-results
+          retention-days: 14
+
+  e2e-smoke-app-console:
+    name: E2E Smoke · console
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - record-deployment
+    environment: dev-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/console^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/console
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/console run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-dev-app-console
+          if-no-files-found: ignore
+          path: apps/console/e2e-results
+          retention-days: 14
+
+  e2e-smoke-app-customer:
+    name: E2E Smoke · customer
+    permissions:
+      contents: read
+      id-token: write
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+    needs:
+      - record-deployment
+    environment: dev-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Test Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
+      - name: Build Packages
+        run: pnpm --filter "./apps/customer^..." run --if-present build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/customer
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
+      - name: E2E Smoke
+        run: 'pnpm --filter ./apps/customer run test:smoke'
+      - name: Upload E2E Smoke Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-smoke-dev-app-customer
+          if-no-files-found: ignore
+          path: apps/customer/e2e-results
+          retention-days: 14

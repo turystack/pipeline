@@ -1,0 +1,346 @@
+# generated — do not edit
+# Source: pipeline/pipeline.ts and infra/infra.ts, rendered by @turystack/pipeline.
+# Change a declaration and run pnpm pipeline:generate; pnpm pipeline:check
+# fails on any difference between this file and what the declarations render.
+
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        options:
+          - dev
+          - stg
+          - prd
+        description: The stage to roll back to its previous deployment
+        required: true
+        type: choice
+
+concurrency:
+  group: deploy-${{ inputs.stage }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-artifact:
+    name: Resolve Artifact
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.previous.outputs.sha }}
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Find Previous Deployment
+        id: previous
+        run: pnpm exec turystack-infra previous --stage ${{ inputs.stage }}
+
+  rollback-app-api:
+    name: Rollback · api
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy API
+        run: pnpm exec turystack-infra deploy-api --stage ${{ inputs.stage }} --image ${{ needs.resolve-artifact.outputs.sha }}
+
+  rollback-app-auth:
+    name: Rollback · auth
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage ${{ inputs.stage }} --app auth --sha ${{ needs.resolve-artifact.outputs.sha }}
+
+  rollback-app-backoffice:
+    name: Rollback · backoffice
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage ${{ inputs.stage }} --app backoffice --sha ${{ needs.resolve-artifact.outputs.sha }}
+
+  rollback-app-blueprint:
+    name: Rollback · blueprint
+    concurrency:
+      group: blueprint-${{ inputs.stage }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy Blueprint
+        run: pnpm exec turystack-infra deploy-blueprint --stage ${{ inputs.stage }} --sha ${{ needs.resolve-artifact.outputs.sha }}
+
+  rollback-app-console:
+    name: Rollback · console
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage ${{ inputs.stage }} --app console --sha ${{ needs.resolve-artifact.outputs.sha }}
+
+  rollback-app-customer:
+    name: Rollback · customer
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Deploy Site
+        run: pnpm exec turystack-infra deploy-site --stage ${{ inputs.stage }} --app customer --sha ${{ needs.resolve-artifact.outputs.sha }}
+
+  record-deployment:
+    name: Record Deployment
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    needs:
+      - resolve-artifact
+      - rollback-app-api
+      - rollback-app-auth
+      - rollback-app-backoffice
+      - rollback-app-blueprint
+      - rollback-app-console
+      - rollback-app-customer
+    environment: ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Refuse While Release Runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: 'for status in queued requested pending in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::release.yml is $status: cancel the Release in the Actions tab, then run the Rollback again"; exit 1; fi; done'
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-artifact.outputs.sha }}
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Assume Deploy Role
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-region: us-east-1
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
+      - name: Record Deployment
+        run: pnpm exec turystack-infra record --stage ${{ inputs.stage }} --sha ${{ needs.resolve-artifact.outputs.sha }} --rollback
