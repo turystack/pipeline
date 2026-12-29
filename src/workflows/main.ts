@@ -8,6 +8,7 @@ import {
 	checkJobs,
 	NEEDS_SUCCEEDED,
 	NONE_FAILED,
+	stoppingAsDeclared,
 } from './pull-request.js'
 import {
 	assumeRole,
@@ -76,28 +77,31 @@ export function renderMain(
 		const arm64 =
 			infra.api?.app === app.name && apiArchitecture(infra) === 'arm64'
 
-		jobs[`app-build-${app.id}`] = job({
-			environment: keeps ? builder : undefined,
-			if: `\${{ ${NONE_FAILED} }}`,
-			name: projectJobName('appBuild', app.name),
-			needs: checks,
-			permissions: keeps ? OIDC_PERMISSIONS : undefined,
-			'runs-on': arm64 ? ARM64_RUNNER : undefined,
-			steps: [
-				...setupSteps(declaration),
-				downloadPackageBuild(),
-				{
-					name: 'App Build',
-					run: `pnpm --filter ./${app.directory} run build`,
-				},
-				...(keeps
-					? [
-							assumeRole(infra, builder),
-							...store,
-						]
-					: []),
-			],
-		})
+		jobs[`app-build-${app.id}`] = stoppingAsDeclared(
+			declaration,
+			job({
+				environment: keeps ? builder : undefined,
+				if: `\${{ ${NONE_FAILED} }}`,
+				name: projectJobName('appBuild', app.name),
+				needs: checks,
+				permissions: keeps ? OIDC_PERMISSIONS : undefined,
+				'runs-on': arm64 ? ARM64_RUNNER : undefined,
+				steps: [
+					...setupSteps(declaration),
+					downloadPackageBuild(),
+					{
+						name: 'App Build',
+						run: `pnpm --filter ./${app.directory} run build`,
+					},
+					...(keeps
+						? [
+								assumeRole(infra, builder),
+								...store,
+							]
+						: []),
+				],
+			}),
+		)
 	}
 
 	const native = nativeCheckJobs(declaration)

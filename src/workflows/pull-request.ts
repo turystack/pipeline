@@ -558,6 +558,14 @@ export function e2eTestsJob(
 	})
 }
 
+/** The job as the project declared a failure of it: stopping the run, or not. */
+export function stoppingAsDeclared(
+	declaration: PipelineDeclaration,
+	running: YamlMap,
+): YamlMap {
+	return stopsOnFailure(declaration) ? stoppingRun(running) : running
+}
+
 /**
  * The jobs of stages 1 to 7 a pull request and a push to the base branch
  * share — the E2E Tests of the API and of each site on the local target
@@ -580,8 +588,7 @@ export function checkJobs(
 		? localE2eApps(declaration)
 		: []
 	const jobs: YamlMap = spaced({})
-	const check = (checked: YamlMap) =>
-		stopsOnFailure(declaration) ? stoppingRun(checked) : checked
+	const check = (checked: YamlMap) => stoppingAsDeclared(declaration, checked)
 
 	jobs.setup = setupJob(declaration)
 	jobs[AFFECTED] = affectedProjectsJob(declaration, base)
@@ -660,21 +667,24 @@ export function renderPullRequest(
 	const { checks, jobs } = checkJobs(declaration, infra)
 
 	for (const app of buildTargets) {
-		jobs[`app-build-${app.id}`] = job({
-			// A skipped test job is a project the change did not touch, so only
-			// a failed or cancelled one stops the build.
-			if: `\${{ ${NONE_FAILED} && ${affected(app.directory)} }}`,
-			name: projectJobName('appBuild', app.name),
-			needs: checks,
-			steps: [
-				...setupSteps(declaration),
-				downloadPackageBuild(),
-				{
-					name: 'App Build',
-					run: `pnpm --filter ./${app.directory} run build`,
-				},
-			],
-		})
+		jobs[`app-build-${app.id}`] = stoppingAsDeclared(
+			declaration,
+			job({
+				// A skipped test job is a project the change did not touch, so only
+				// a failed or cancelled one stops the build.
+				if: `\${{ ${NONE_FAILED} && ${affected(app.directory)} }}`,
+				name: projectJobName('appBuild', app.name),
+				needs: checks,
+				steps: [
+					...setupSteps(declaration),
+					downloadPackageBuild(),
+					{
+						name: 'App Build',
+						run: `pnpm --filter ./${app.directory} run build`,
+					},
+				],
+			}),
+		)
 	}
 
 	const native = nativeCheckJobs(declaration)

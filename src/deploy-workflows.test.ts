@@ -501,6 +501,14 @@ describe('main.yml', () => {
 		)
 	})
 
+	it('keeps the way to the account of a build that stores what it built, beside the one that stops the run', () => {
+		expect(main.jobs['app-build-app-api']?.permissions).toEqual({
+			actions: 'write',
+			contents: 'read',
+			'id-token': 'write',
+		})
+	})
+
 	it("proves the blueprint builds, keeps nothing of it, and has Amplify build the run's own commit on dev", () => {
 		const build = main.jobs['app-build-app-blueprint']
 		const deploy = main.jobs['deploy-app-blueprint']
@@ -512,7 +520,10 @@ describe('main.yml', () => {
 		expect(
 			build?.steps.some((step) => step.name === 'Assume Deploy Role'),
 		).toBe(false)
-		expect(build?.permissions).toBeUndefined()
+		expect(build?.permissions).toEqual({
+			actions: 'write',
+			contents: 'read',
+		})
 		expect(build?.environment).toBeUndefined()
 		expect(runs(deploy)).toContain(
 			'pnpm exec turystack-infra deploy-blueprint --stage dev --sha ${{ github.sha }}',

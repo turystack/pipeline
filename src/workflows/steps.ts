@@ -123,19 +123,20 @@ export const CHECK_TIMEOUT_MINUTES = 40
 const CHECK_JOB_TIMEOUT_MINUTES = CHECK_TIMEOUT_MINUTES + 15
 
 /**
- * A check that, once a step of it fails, cancels the rest of the run: the
- * other checks could only spend minutes on a commit that has to change.
- * A pull request from a fork has a token that cannot; its checks go on.
+ * A check or an App Build that, once a step of it fails, cancels the rest of
+ * the run: the others could only spend minutes on a commit that has to
+ * change. A pull request from a fork has a token that cannot; its jobs go on.
  */
-export function stoppingRun(check: YamlMap): YamlMap {
+export function stoppingRun(running: YamlMap): YamlMap {
 	return {
-		...check,
+		...running,
 		permissions: {
 			actions: 'write',
 			contents: 'read',
+			...(running.permissions as YamlMap | undefined),
 		},
 		steps: [
-			...(check.steps as YamlMap[]),
+			...(running.steps as YamlMap[]),
 			{
 				'continue-on-error': true,
 				env: {

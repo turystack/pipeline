@@ -91,12 +91,13 @@ workflows: { nightly: { enabled: false }, rollback: { enabled: false } },
 
 ### The first failure stops the run
 
-In a pull request and in Main, a check that fails (Static Checks, Pattern
-Gates, Unit Tests, E2E Tests) cancels what is still running: the commit has to
-change anyway. GitHub shows that run as cancelled; Discord still gets the
-failure, with the job and the step. `failFast: false` lets every check run to
+In a pull request and in Main, a check (Static Checks, Pattern Gates, Unit
+Tests, E2E Tests) or an App Build that fails cancels what is still running: the
+commit has to change anyway. GitHub shows that run as cancelled; Discord still
+gets the failure, with the job and the step. `failFast: false` lets each run to
 its end, to see all that is wrong at once. The Nightly always runs everything,
-and a pull request from a fork has a token that cannot cancel.
+and a pull request from a fork has a token that cannot cancel. A deploy is never
+cancelled halfway: an app that fails lets the others finish.
 
 ### What the E2E Tests need beyond `.env.example`
 

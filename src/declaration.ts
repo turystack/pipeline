@@ -168,9 +168,9 @@ export type PipelineDeclaration = {
 	/** What the E2E Tests on the local target read beyond `.env.example`. */
 	e2e?: PipelineE2e
 	/**
-	 * Whether the first check that fails stops the run, in a pull request and
-	 * in Main. Defaults to true; with `false` every check runs to its end, to
-	 * see all that is wrong at once. The Nightly always runs everything.
+	 * Whether the first check or App Build that fails stops the run, in a pull
+	 * request and in Main. Defaults to true; with `false` each runs to its end,
+	 * to see all that is wrong at once. The Nightly always runs everything.
 	 */
 	failFast?: boolean
 	/** The Node major the jobs run on. */
@@ -708,7 +708,7 @@ export function isCheckEnabled(
 	return declaration.checks?.[check]?.enabled !== false
 }
 
-/** Whether the first check that fails stops the run: as declared, else yes. */
+/** Whether the first check or App Build that fails stops the run: as declared, else yes. */
 export function stopsOnFailure(declaration: PipelineDeclaration): boolean {
 	return declaration.failFast ?? true
 }

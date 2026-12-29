@@ -913,6 +913,9 @@ jobs:
 
   app-build-app-api:
     name: App Build · api
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') }}
     needs:
       - affected-projects
@@ -954,9 +957,18 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/api run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-auth:
     name: App Build · auth
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') }}
     needs:
       - affected-projects
@@ -998,9 +1010,18 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/auth run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-backoffice:
     name: App Build · backoffice
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') }}
     needs:
       - affected-projects
@@ -1042,9 +1063,18 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/backoffice run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-blueprint:
     name: App Build · blueprint
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/blueprint') }}
     needs:
       - affected-projects
@@ -1086,9 +1116,18 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/blueprint run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-console:
     name: App Build · console
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') }}
     needs:
       - affected-projects
@@ -1130,9 +1169,18 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/console run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-customer:
     name: App Build · customer
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
     needs:
       - affected-projects
@@ -1174,6 +1222,12 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/customer run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   infra-preview:
     name: Infra Preview

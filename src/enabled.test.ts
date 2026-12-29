@@ -296,7 +296,7 @@ describe('a project with enabled: false', () => {
 			'nightly.yml › E2E Tests · console',
 		])
 		expect(
-			jobsOf(rendered['main.yml'])['app-build-app-console']?.steps.at(-1)?.name,
+			jobsOf(rendered['main.yml'])['app-build-app-console']?.steps.at(-2)?.name,
 		).toBe('App Build')
 		expect(rendered['nightly.yml']).toContain('CONSOLE_ORIGIN')
 	})

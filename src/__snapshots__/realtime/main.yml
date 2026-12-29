@@ -960,6 +960,7 @@ jobs:
   app-build-app-api:
     name: App Build · api
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1012,10 +1013,17 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Image
         run: pnpm exec turystack-infra image --sha ${{ github.sha }}
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-auth:
     name: App Build · auth
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1068,10 +1076,17 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Artifact
         run: pnpm exec turystack-infra artifact upload --app auth --sha ${{ github.sha }} --from apps/auth/dist
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-backoffice:
     name: App Build · backoffice
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1124,9 +1139,18 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Artifact
         run: pnpm exec turystack-infra artifact upload --app backoffice --sha ${{ github.sha }} --from apps/backoffice/dist
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-blueprint:
     name: App Build · blueprint
+    permissions:
+      actions: write
+      contents: read
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     needs:
       - affected-projects
@@ -1169,10 +1193,17 @@ jobs:
           name: package-build
       - name: App Build
         run: pnpm --filter ./apps/blueprint run build
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-console:
     name: App Build · console
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1225,10 +1256,17 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Artifact
         run: pnpm exec turystack-infra artifact upload --app console --sha ${{ github.sha }} --from apps/console/dist
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-customer:
     name: App Build · customer
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1281,10 +1319,17 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Artifact
         run: pnpm exec turystack-infra artifact upload --app customer --sha ${{ github.sha }} --from apps/customer/dist
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-workers:
     name: App Build · workers
     permissions:
+      actions: write
       contents: read
       id-token: write
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
@@ -1337,6 +1382,12 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Store Artifact
         run: pnpm exec turystack-infra artifact upload --app workers --sha ${{ github.sha }} --from . --include 'apps/workers/dist domains/*/dist packages/*/dist'
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   deploy-infra:
     name: Deploy · Infra

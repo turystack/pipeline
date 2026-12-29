@@ -570,7 +570,7 @@ describe('pull-request.yml', () => {
 			]),
 		)
 		expect(build?.if).toContain('!cancelled()')
-		expect(build?.steps.at(-1)?.run).toBe(
+		expect(build?.steps.at(-2)?.run).toBe(
 			'pnpm --filter ./apps/console run build',
 		)
 	})
@@ -617,9 +617,9 @@ describe('pull-request.yml', () => {
 		)
 	})
 
-	it('stops the run at the first check that fails, and no check when told not to', () => {
+	it('stops the run at the first check or build that fails, and at none when told not to', () => {
 		const checks = Object.keys(workflow.jobs).filter((id) =>
-			/^(static-checks|pattern-gates|unit-tests|e2e-tests)/.test(id),
+			/^(static-checks|pattern-gates|unit-tests|e2e-tests|app-build)/.test(id),
 		)
 		const stops = (rendered: typeof workflow) =>
 			checks.filter((id) =>
