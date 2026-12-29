@@ -119,6 +119,21 @@ export type PipelineServices = {
 }
 
 /**
+ * The variables of the E2E Tests on the local target that `.env.example`
+ * leaves empty. No value is written here: only names.
+ */
+export type PipelineE2e = {
+	/** Variables with a random value, a new one each run: what the app signs and the suite checks. */
+	generated?: readonly string[]
+	/**
+	 * A variable and the repository secret it comes from, e.g.
+	 * `{ PAYMENTS_SECRET_KEY: 'PAYMENTS_TEST_SECRET_KEY' }`: an outside
+	 * service's test-mode key, never a stage's.
+	 */
+	secrets?: Readonly<Record<string, string>>
+}
+
+/**
  * `pipeline/pipeline.ts`: everything the workflows are generated from.
  *
  * Every project of the repository is named here — each app with its kind,
@@ -140,6 +155,14 @@ export type PipelineDeclaration = {
 	blueprint?: string
 	/** The folders under `domains/`: Unit Tests each, on the declared services. */
 	domains: readonly PipelineDomain[]
+	/** What the E2E Tests on the local target read beyond `.env.example`. */
+	e2e?: PipelineE2e
+	/**
+	 * Whether the first check that fails stops the run, in a pull request and
+	 * in Main. Defaults to true; with `false` every check runs to its end, to
+	 * see all that is wrong at once. The Nightly always runs everything.
+	 */
+	failFast?: boolean
 	/** The Node major the jobs run on. */
 	node: string
 	/**
@@ -230,6 +253,7 @@ const PROJECT_NAME = /^[a-z][a-z0-9-]*$/
 /** A domain's folder: the one that joins the others opens with `~` (`~orchestration`). */
 const DOMAIN_FOLDER = /^~?[a-z][a-z0-9-]*$/
 const MAJOR = /^[0-9]+$/
+const VARIABLE_NAME = /^[A-Z][A-Z0-9_]*$/
 const IMAGE_TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 /** A bundle id both stores take: reverse DNS, each part a letter first, no dash (Android refuses one). */
@@ -309,6 +333,34 @@ export function declarationProblems(declaration: unknown): string[] {
 		value.packages,
 		(entry) => (entry as PipelinePackage | null)?.name,
 	)
+
+	if (value.failFast !== undefined && typeof value.failFast !== 'boolean') {
+		problems.push(`failFast: ${JSON.stringify(value.failFast)} — true or false`)
+	}
+
+	const e2e = value.e2e as PipelineE2e | undefined
+	const secrets = Object.entries(e2e?.secrets ?? {})
+
+	// The message quotes the variable, never what is beside it: that may be
+	// the key itself, pasted.
+	for (const [name, secret] of secrets) {
+		if (!VARIABLE_NAME.test(secret)) {
+			problems.push(
+				`e2e: ${name} names no secret — write the variable and the repository secret by name, in capitals, never a value`,
+			)
+		}
+	}
+
+	for (const name of [
+		...(e2e?.generated ?? []),
+		...secrets.map(([name]) => name),
+	]) {
+		if (!VARIABLE_NAME.test(name)) {
+			problems.push(
+				`e2e: ${JSON.stringify(name)} is not a variable's name — in capitals, as the app reads it`,
+			)
+		}
+	}
 
 	if (Array.isArray(value.apps)) {
 		for (const app of value.apps as PipelineApp[]) {
@@ -611,6 +663,11 @@ export function appBuildProjects(
 		.filter(isWebApp)
 		.map((app) => appTarget(declaration, app))
 		.sort(byDirectory)
+}
+
+/** Whether the first check that fails stops the run: as declared, else yes. */
+export function stopsOnFailure(declaration: PipelineDeclaration): boolean {
+	return declaration.failFast ?? true
 }
 
 /**

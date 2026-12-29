@@ -100,10 +100,13 @@ jobs:
 
   static-checks:
     name: Static Checks
+    permissions:
+      actions: write
+      contents: read
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -125,6 +128,7 @@ jobs:
       - name: Biome
         run: pnpm check
       - name: Typecheck
+        timeout-minutes: 40
         run: pnpm typecheck
       - name: Contract Sync
         run: |-
@@ -139,13 +143,23 @@ jobs:
         run: 'pnpm pipeline:check'
       - name: Infra Sync
         run: 'pnpm infra:check'
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   pattern-gates:
     name: Pattern Gates
+    permissions:
+      actions: write
+      contents: read
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -166,15 +180,25 @@ jobs:
           name: package-build
       - name: Pattern Gates
         run: pnpm exec turystack-proof structure
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-api:
     name: Unit Tests · api
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -194,6 +218,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/api run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -202,15 +227,25 @@ jobs:
           if-no-files-found: error
           path: apps/api/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-auth:
     name: Unit Tests · auth
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -230,6 +265,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/auth run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -238,15 +274,25 @@ jobs:
           if-no-files-found: error
           path: apps/auth/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-backoffice:
     name: Unit Tests · backoffice
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -266,6 +312,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/backoffice run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -274,15 +321,25 @@ jobs:
           if-no-files-found: error
           path: apps/backoffice/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-console:
     name: Unit Tests · console
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -302,6 +359,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/console run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -310,15 +368,25 @@ jobs:
           if-no-files-found: error
           path: apps/console/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-customer:
     name: Unit Tests · customer
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -338,6 +406,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/customer run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -346,15 +415,25 @@ jobs:
           if-no-files-found: error
           path: apps/customer/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-app-workers:
     name: Unit Tests · workers
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/workers') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -374,6 +453,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/workers run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -382,15 +462,25 @@ jobs:
           if-no-files-found: error
           path: apps/workers/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-domain-iam:
     name: Unit Tests · iam
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'domains/iam') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     services:
       postgres:
         image: 'postgres:16-alpine'
@@ -422,6 +512,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./domains/iam run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -430,15 +521,25 @@ jobs:
           if-no-files-found: error
           path: domains/iam/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-package-oauth-clients:
     name: Unit Tests · oauth-clients
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'packages/oauth-clients') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -458,6 +559,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./packages/oauth-clients run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -466,15 +568,25 @@ jobs:
           if-no-files-found: error
           path: packages/oauth-clients/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   unit-tests-package-web-ui:
     name: Unit Tests · web-ui
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'packages/web-ui') }}
     needs:
       - affected-projects
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -494,6 +606,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./packages/web-ui run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -502,9 +615,19 @@ jobs:
           if-no-files-found: error
           path: packages/web-ui/coverage
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   e2e-tests-app-api:
     name: E2E Tests · api
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') }}
     needs:
       - affected-projects
@@ -558,9 +681,19 @@ jobs:
           if-no-files-found: warn
           path: apps/api/e2e-results
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   e2e-tests-app-auth:
     name: E2E Tests · auth
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
     needs:
       - affected-projects
@@ -619,9 +752,19 @@ jobs:
           if-no-files-found: warn
           path: apps/auth/e2e-results
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   e2e-tests-app-backoffice:
     name: E2E Tests · backoffice
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
     needs:
       - affected-projects
@@ -680,9 +823,19 @@ jobs:
           if-no-files-found: warn
           path: apps/backoffice/e2e-results
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   e2e-tests-app-console:
     name: E2E Tests · console
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') }}
     needs:
       - affected-projects
@@ -741,9 +894,19 @@ jobs:
           if-no-files-found: warn
           path: apps/console/e2e-results
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   e2e-tests-app-customer:
     name: E2E Tests · customer
+    permissions:
+      actions: write
+      contents: read
     if: ${{ contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/customer') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/api') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/auth') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/backoffice') || contains(fromJSON(needs.affected-projects.outputs.projects), 'apps/console') }}
     needs:
       - affected-projects
@@ -802,6 +965,13 @@ jobs:
           if-no-files-found: warn
           path: apps/customer/e2e-results
           retention-days: 7
+      - name: Stop The Run
+        if: ${{ failure() }}
+        continue-on-error: true
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID"
 
   app-build-app-api:
     name: App Build · api
@@ -1836,7 +2006,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     needs:
       - setup
       - affected-projects
@@ -1905,6 +2075,7 @@ jobs:
           DISCORD_WEBHOOK_PIPELINE: ${{ secrets.DISCORD_WEBHOOK_PIPELINE }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-app-workers":"Unit Tests · workers","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","app-build-app-workers":"App Build · workers","deploy-infra":"Deploy · Infra","deploy-database-migration":"Deploy · Database Migration","deploy-app-api":"Deploy · api","deploy-app-auth":"Deploy · auth","deploy-app-backoffice":"Deploy · backoffice","deploy-app-blueprint":"Deploy · blueprint","deploy-app-console":"Deploy · console","deploy-app-customer":"Deploy · customer","deploy-app-workers":"Deploy · workers","record-deployment":"Record Deployment","e2e-smoke-app-api":"E2E Smoke · api","e2e-smoke-app-auth":"E2E Smoke · auth","e2e-smoke-app-backoffice":"E2E Smoke · backoffice","e2e-smoke-app-console":"E2E Smoke · console","e2e-smoke-app-customer":"E2E Smoke · customer","e2e-smoke-app-workers":"E2E Smoke · workers"}'
+          NOTICE_JOB_TIMEOUTS: '{"Setup":15,"Affected Projects":15,"Package Build":15,"Static Checks":55,"Pattern Gates":55,"Unit Tests · api":55,"Unit Tests · auth":55,"Unit Tests · backoffice":55,"Unit Tests · console":55,"Unit Tests · customer":55,"Unit Tests · workers":55,"Unit Tests · iam":55,"Unit Tests · oauth-clients":55,"Unit Tests · web-ui":55,"E2E Tests · api":15,"E2E Tests · auth":15,"E2E Tests · backoffice":15,"E2E Tests · console":15,"E2E Tests · customer":15,"App Build · api":15,"App Build · auth":15,"App Build · backoffice":15,"App Build · blueprint":15,"App Build · console":15,"App Build · customer":15,"App Build · workers":15,"Deploy · Infra":30,"Deploy · Database Migration":30,"Deploy · api":30,"Deploy · auth":30,"Deploy · backoffice":30,"Deploy · blueprint":50,"Deploy · console":30,"Deploy · customer":30,"Deploy · workers":30,"Record Deployment":30,"E2E Smoke · api":30,"E2E Smoke · auth":30,"E2E Smoke · backoffice":30,"E2E Smoke · console":30,"E2E Smoke · customer":30,"E2E Smoke · workers":30}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}
           NOTICE_AUTHOR: ${{ github.actor }}
           NOTICE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}

@@ -61,6 +61,12 @@ export const NOTICE_EVENTS: readonly NoticeEvent[] = [
 	'rollback',
 ]
 
+/** The events whose run the first failure cancels. */
+export const STOPPABLE_EVENTS: readonly NoticeEvent[] = [
+	'main',
+	'pull-request',
+]
+
 export type NotifyOptions = Send & {
 	environment: Record<string, string | undefined>
 	event: NoticeEvent
@@ -76,9 +82,17 @@ async function factsOf(options: NotifyOptions): Promise<RunFacts> {
 	const fetch: Fetch = options.fetch ?? globalThis.fetch
 	const repository = `${environment.GITHUB_SERVER_URL ?? 'https://github.com'}/${environment.GITHUB_REPOSITORY}`
 	const ended = endedJobs(environment)
-	const jobs = ended.some(endedBadly)
+	const detailed = ended.some(endedBadly)
 		? await withFailedSteps(ended, environment, fetch)
 		: ended
+	// Only a check is stopped with its run: a Release or a Rollback cut
+	// halfway left something out, and says so.
+	const jobs = STOPPABLE_EVENTS.includes(event)
+		? detailed
+		: detailed.map((job) => ({
+				...job,
+				stopped: undefined,
+			}))
 	const facts: RunFacts = {
 		author: environment.NOTICE_AUTHOR ?? '',
 		jobs,
@@ -96,7 +110,7 @@ async function factsOf(options: NotifyOptions): Promise<RunFacts> {
 				},
 			}
 		case 'main': {
-			const passed = !jobs.some(endedBadly)
+			const passed = jobs.every((job) => !endedBadly(job) && !job.stopped)
 			const sha = environment.GITHUB_SHA ?? ''
 			const ready = passed && environment.NOTICE_HAS_RELEASE === 'true'
 

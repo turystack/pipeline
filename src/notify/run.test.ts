@@ -147,6 +147,68 @@ describe('the jobs a notice waited for', () => {
 		)
 	})
 
+	it('tell what failed or ran out of time from what was stopped with the run', async () => {
+		const ended = (name: string, minutes: number, conclusion: string) => ({
+			completed_at: `2026-01-01T00:${minutes}:00Z`,
+			name,
+			started_at: '2026-01-01T00:00:00Z',
+			steps: [
+				{
+					conclusion,
+					name: 'Unit Tests',
+				},
+			],
+		})
+		const api = github({
+			'page=1': {
+				jobs: [
+					ended('failed', 10, 'failure'),
+					ended('slow', 55, 'cancelled'),
+					ended('going', 10, 'cancelled'),
+				],
+			},
+		})
+		const jobs = await withFailedSteps(
+			[
+				'failed',
+				'slow',
+				'going',
+			].map((name) => ({
+				name,
+				result: 'cancelled',
+			})),
+			{
+				...RUN,
+				NOTICE_JOB_TIMEOUTS: '{"failed":55,"slow":55,"going":55}',
+			},
+			api.fetch,
+		)
+
+		expect(
+			jobs.map(({ failedStep, name, stopped }) => [
+				name,
+				failedStep,
+				stopped,
+			]),
+		).toEqual([
+			[
+				'failed',
+				'Unit Tests',
+				undefined,
+			],
+			[
+				'slow',
+				undefined,
+				undefined,
+			],
+			[
+				'going',
+				undefined,
+				true,
+			],
+		])
+	})
+
 	it('keep no step when GitHub cannot be reached', async () => {
 		expect(
 			await withFailedSteps(

@@ -10,6 +10,37 @@ import {
 } from './declaration.js'
 
 describe('declarationProblems', () => {
+	it('takes names for the E2E Tests, and never a value', () => {
+		expect(
+			declarationProblems({
+				...ACME,
+				e2e: {
+					generated: [
+						'PAYMENTS_WEBHOOK_SECRET',
+					],
+					secrets: {
+						PAYMENTS_SECRET_KEY: 'PAYMENTS_TEST_SECRET_KEY',
+					},
+				},
+				failFast: false,
+			}),
+		).toEqual([])
+		expect(
+			declarationProblems({
+				...ACME,
+				e2e: {
+					secrets: {
+						PAYMENTS_SECRET_KEY: 'a-pasted-value',
+					},
+				},
+				failFast: 'no',
+			}),
+		).toEqual([
+			'failFast: "no" — true or false',
+			'e2e: PAYMENTS_SECRET_KEY names no secret — write the variable and the repository secret by name, in capitals, never a value',
+		])
+	})
+
 	it('takes a language the notices exist in, and names the ones there are', () => {
 		const problems = (notifications: unknown) =>
 			declarationProblems({

@@ -56,9 +56,9 @@ const BAD_RESULTS = [
 	'failure',
 ]
 
-/** Whether a job ended badly: a failure, a time limit or a person who stopped it. */
+/** Whether a job ended badly: a failure, a time limit or a person who stopped it — not one stopped with its run. */
 export function endedBadly(job: EndedJob): boolean {
-	return BAD_RESULTS.includes(job.result)
+	return BAD_RESULTS.includes(job.result) && !job.stopped
 }
 
 /** `Production Deploy · api` says `Deploy · api` under a title that names the stage. */
@@ -213,6 +213,11 @@ function mainNotices(facts: RunFacts, writer: NoticeWriter): Notice[] {
 		return [
 			writer.notice('mainFailed', {}, fields),
 		]
+	}
+
+	// Somebody stopped it: the branch neither passed nor failed.
+	if (facts.jobs.some(({ stopped }) => stopped)) {
+		return []
 	}
 
 	return [

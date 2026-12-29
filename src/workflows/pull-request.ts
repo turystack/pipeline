@@ -6,11 +6,14 @@ import { ANY_FAILED, NOTIFY_JOB, notifyJob, SAME_REPOSITORY } from './notify.js'
 import {
 	ACTIONS,
 	assumeRole,
+	CHECK_TIMEOUT_MINUTES,
+	checkJob,
 	downloadPackageBuild,
 	job,
 	PACKAGE_BUILD_ARTIFACT,
 	PACKAGE_OUTPUTS,
 	setupSteps,
+	stoppingRun,
 } from './steps.js'
 
 import {
@@ -26,6 +29,7 @@ import {
 	type PipelineServices,
 	type PipelineTarget,
 	siteApps,
+	stopsOnFailure,
 	unitTestProjects,
 } from '../declaration.js'
 import type { InfraDeclaration } from '../infra.js'
@@ -225,7 +229,7 @@ export function staticChecksJob(
 ): YamlMap {
 	const api = declaration.apps.find((app) => app.kind === 'api')
 
-	return job({
+	return checkJob({
 		name: STAGE_NAMES.staticChecks,
 		needs: [
 			'package-build',
@@ -240,6 +244,7 @@ export function staticChecksJob(
 			{
 				name: 'Typecheck',
 				run: 'pnpm typecheck',
+				'timeout-minutes': CHECK_TIMEOUT_MINUTES,
 			},
 			...(api
 				? [
@@ -267,7 +272,7 @@ export function staticChecksJob(
 
 /** `Pattern Gates`: the whole ladder of `turystack-proof structure`. */
 export function patternGatesJob(declaration: PipelineDeclaration): YamlMap {
-	return job({
+	return checkJob({
 		name: STAGE_NAMES.patternGates,
 		needs: [
 			'package-build',
@@ -304,7 +309,7 @@ export function unitTestsJob(
 				services: {},
 			}
 
-	return job({
+	return checkJob({
 		env: unlessEmpty(services.env),
 		if: gated ? `\${{ ${affected(unit.directory)} }}` : undefined,
 		name: projectJobName('unitTests', unit.name),
@@ -323,6 +328,7 @@ export function unitTestsJob(
 			{
 				name: 'Unit Tests',
 				run: `pnpm --filter ./${unit.directory} run ${COVERAGE_SCRIPT}`,
+				'timeout-minutes': CHECK_TIMEOUT_MINUTES,
 			},
 			uploadCoverage({
 				directory: `${unit.directory}/${UNIT_COVERAGE_DIRECTORY}`,
@@ -494,6 +500,9 @@ export function e2eTestsJob(
 					'cp .env.example .env',
 					'echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"',
 					'echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"',
+					...(declaration.e2e?.generated ?? []).map(
+						(name) => `echo "${name}=$(openssl rand -hex 32)" >> "$GITHUB_ENV"`,
+					),
 				].join('\n'),
 			},
 			...(onCompose
@@ -506,6 +515,16 @@ export function e2eTestsJob(
 				: []),
 			...(site ? siteSteps(declaration, app) : []),
 			{
+				env: unlessEmpty(
+					Object.fromEntries(
+						Object.entries(declaration.e2e?.secrets ?? {}).map(
+							([name, secret]) => [
+								name,
+								`\${{ secrets.${secret} }}`,
+							],
+						),
+					),
+				),
 				name: 'E2E Tests',
 				run: `pnpm --filter ./${app.directory} run ${gated ? LOCAL_SMOKE_SCRIPT : LOCAL_E2E_SCRIPT}`,
 			},
@@ -556,21 +575,23 @@ export function checkJobs(
 	const unitTargets = unitTestProjects(declaration)
 	const e2eTargets = localE2eApps(declaration)
 	const jobs: YamlMap = spaced({})
+	const check = (checked: YamlMap) =>
+		stopsOnFailure(declaration) ? stoppingRun(checked) : checked
 
 	jobs.setup = setupJob(declaration)
 	jobs[AFFECTED] = affectedProjectsJob(declaration, base)
 	jobs['package-build'] = packageBuildJob(declaration, [
 		AFFECTED,
 	])
-	jobs['static-checks'] = staticChecksJob(declaration, infra)
-	jobs['pattern-gates'] = patternGatesJob(declaration)
+	jobs['static-checks'] = check(staticChecksJob(declaration, infra))
+	jobs['pattern-gates'] = check(patternGatesJob(declaration))
 
 	for (const unit of unitTargets) {
-		jobs[`unit-tests-${unit.id}`] = unitTestsJob(declaration, unit, true)
+		jobs[`unit-tests-${unit.id}`] = check(unitTestsJob(declaration, unit, true))
 	}
 
 	for (const app of e2eTargets) {
-		jobs[`e2e-tests-${app.id}`] = e2eTestsJob(declaration, app, true)
+		jobs[`e2e-tests-${app.id}`] = check(e2eTestsJob(declaration, app, true))
 	}
 
 	return {
@@ -695,8 +716,9 @@ export function renderPullRequest(
 			NOTICE_PULL_REQUEST_TITLE: '${{ github.event.pull_request.title }}',
 		},
 		event: 'pull-request',
-		// A run a newer push replaced is cancelled, and says nothing.
-		if: `!cancelled() && ${ANY_FAILED} && ${SAME_REPOSITORY}`,
+		// The first failure cancels the rest, so a cancelled run is read too; one
+		// a newer push replaced has no failure in it, and says nothing.
+		if: `always() && ${ANY_FAILED} && ${SAME_REPOSITORY}`,
 		jobs,
 		without: [
 			'pull-request-result',

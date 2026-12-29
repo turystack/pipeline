@@ -84,6 +84,28 @@ workflows: { nightly: { enabled: false }, rollback: { enabled: false } },
   schedule. Without Rollback, the Release loses the guard that
   waits for one. Pull Request, Main and Release cannot be turned off.
 
+### The first failure stops the run
+
+In a pull request and in Main, a check that fails (Static Checks, Pattern
+Gates, Unit Tests, E2E Tests) cancels what is still running: the commit has to
+change anyway. GitHub shows that run as cancelled; Discord still gets the
+failure, with the job and the step. `failFast: false` lets every check run to
+its end, to see all that is wrong at once. The Nightly always runs everything,
+and a pull request from a fork has a token that cannot cancel.
+
+### What the E2E Tests need beyond `.env.example`
+
+```ts
+e2e: {
+  generated: ['PAYMENTS_WEBHOOK_SECRET'],
+  secrets: { PAYMENTS_SECRET_KEY: 'PAYMENTS_TEST_SECRET_KEY' },
+},
+```
+
+`secrets` maps a variable to the repository secret it comes from: an outside
+service's test-mode key, never a stage's. `generated` gets a random value each
+run. Only names are written; a value there is refused.
+
 Each app lives in `apps/<name>`, but the `docs` app: it lives in the
 blueprint's folder, the root `package.json`'s `turystack.blueprint` —
 `blueprint/` at the root by default, `apps/blueprint/` when only that folder

@@ -158,8 +158,9 @@ export function renderMain(
 		event: 'main',
 		// The commits since the last version, when one can be released.
 		history: hasRelease,
-		// It passed: only then can the branch be back to normal, or released.
-		if: '!cancelled()',
+		// When it passed too: only then can the branch be back to normal, or
+		// released. And when it was cancelled: the first failure does that.
+		if: 'always()',
 		jobs,
 	})
 

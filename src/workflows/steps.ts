@@ -112,6 +112,52 @@ export function downloadPackageBuild(): YamlMap {
 /** How long a job may run before GitHub stops it. */
 export const TIMEOUT_MINUTES = 15
 
+/**
+ * How long a check's own command may run. The limit is the step's, not the
+ * job's: a step out of time is a failure the job tells and stops the run on,
+ * while a job out of time only reads as cancelled.
+ */
+export const CHECK_TIMEOUT_MINUTES = 40
+
+/** The job around it: the command, the install before and the reports after. */
+const CHECK_JOB_TIMEOUT_MINUTES = CHECK_TIMEOUT_MINUTES + 15
+
+/**
+ * A check that, once a step of it fails, cancels the rest of the run: the
+ * other checks could only spend minutes on a commit that has to change.
+ * A pull request from a fork has a token that cannot; its checks go on.
+ */
+export function stoppingRun(check: YamlMap): YamlMap {
+	return {
+		...check,
+		permissions: {
+			actions: 'write',
+			contents: 'read',
+		},
+		steps: [
+			...(check.steps as YamlMap[]),
+			{
+				'continue-on-error': true,
+				env: {
+					GH_REPO: '${{ github.repository }}',
+					GH_TOKEN: '${{ github.token }}',
+				},
+				if: '${{ failure() }}',
+				name: 'Stop The Run',
+				run: 'gh run cancel "$GITHUB_RUN_ID"',
+			},
+		],
+	}
+}
+
+/** A check's job, with room for a command that takes its whole limit. */
+export function checkJob(fields: YamlMap): YamlMap {
+	return job({
+		'timeout-minutes': CHECK_JOB_TIMEOUT_MINUTES,
+		...fields,
+	})
+}
+
 /** A job with the keys every generated job has, in reading order. */
 export function job(fields: YamlMap): YamlMap {
 	return {

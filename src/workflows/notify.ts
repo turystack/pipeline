@@ -3,7 +3,11 @@ import { ACTIONS, job, setupSteps } from './steps.js'
 import { notificationLocale, type PipelineDeclaration } from '../declaration.js'
 import { STAGE_NAMES } from '../names.js'
 import type { NoticeEvent } from '../notify/notices.js'
-import { EVENT_CHANNELS, WEBHOOK_SECRETS } from '../notify/notify.js'
+import {
+	EVENT_CHANNELS,
+	STOPPABLE_EVENTS,
+	WEBHOOK_SECRETS,
+} from '../notify/notify.js'
 import { EVIDENCE_DIRECTORY } from '../notify/run.js'
 import type { YamlMap } from '../yaml.js'
 
@@ -131,6 +135,18 @@ export function notifyJob(options: {
 					]),
 				),
 			),
+			// How long each may run: GitHub calls a job out of time `cancelled`,
+			// as it does the ones the first failure stopped.
+			...(STOPPABLE_EVENTS.includes(options.event) && {
+				NOTICE_JOB_TIMEOUTS: JSON.stringify(
+					Object.fromEntries(
+						waited.map(([, entry]) => [
+							(entry as YamlMap).name,
+							(entry as YamlMap)['timeout-minutes'],
+						]),
+					),
+				),
+			}),
 			NOTICE_NEEDS: '${{ toJSON(needs) }}',
 			...options.env,
 		},

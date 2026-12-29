@@ -15,6 +15,18 @@ export type EndedJob = {
 	failedStep?: string
 	name: string
 	result: string
+	/** Whether it was only stopped with the run: nothing of its own failed. */
+	stopped?: boolean
+}
+
+type JobAnswer = {
+	completed_at?: string | null
+	name: string
+	started_at?: string | null
+	steps?: {
+		conclusion: string | null
+		name: string
+	}[]
 }
 
 /** Where the notice job downloads what the other jobs left: suite reports, sweep reports. */
@@ -90,54 +102,116 @@ async function github<TBody>(
 	}
 }
 
-/** The jobs with the step each one failed on. */
+/** Every job of one attempt of a run, as GitHub tells; none when it does not answer. */
+async function jobsOf(
+	run: string | undefined,
+	attempt: number | string,
+	environment: Environment,
+	fetch: Fetch,
+): Promise<JobAnswer[]> {
+	const jobs: JobAnswer[] = []
+
+	for (let page = 1; ; page++) {
+		const answer = await github<{
+			jobs: JobAnswer[]
+		}>(
+			`/actions/runs/${run}/attempts/${attempt}/jobs?per_page=${PAGE_SIZE}&page=${page}`,
+			environment,
+			fetch,
+		)
+
+		jobs.push(...(answer?.jobs ?? []))
+
+		if ((answer?.jobs.length ?? 0) < PAGE_SIZE) {
+			return jobs
+		}
+	}
+}
+
+function failedStepOf(job: JobAnswer | undefined): string | undefined {
+	return job?.steps?.find((step) => step.conclusion === 'failure')?.name
+}
+
+/** Whether a job used its whole limit: GitHub says `cancelled` of it too. */
+function ranOutOfTime(job: JobAnswer, limit: number | undefined): boolean {
+	const spent =
+		Date.parse(job.completed_at ?? '') - Date.parse(job.started_at ?? '')
+
+	return limit !== undefined && spent >= limit * 60_000
+}
+
+/**
+ * The jobs with the step each one failed on, and which were only stopped:
+ * the first check that fails cancels the run, and so does a person, and
+ * neither says anything of the jobs that were still going.
+ */
 export async function withFailedSteps(
 	jobs: readonly EndedJob[],
 	environment: Environment,
 	fetch: Fetch,
 ): Promise<EndedJob[]> {
-	const steps = new Map<string, string>()
+	const limits = JSON.parse(environment.NOTICE_JOB_TIMEOUTS || '{}') as Record<
+		string,
+		number
+	>
+	const answers = new Map(
+		(
+			await jobsOf(
+				environment.GITHUB_RUN_ID,
+				environment.GITHUB_RUN_ATTEMPT ?? 1,
+				environment,
+				fetch,
+			)
+		).map((answer) => [
+			answer.name,
+			answer,
+		]),
+	)
 
-	for (let page = 1; ; page++) {
-		const answer = await github<{
-			jobs: {
-				name: string
-				steps?: {
-					conclusion: string | null
-					name: string
-				}[]
-			}[]
-		}>(
-			`/actions/runs/${environment.GITHUB_RUN_ID}/attempts/${environment.GITHUB_RUN_ATTEMPT ?? 1}/jobs?per_page=${PAGE_SIZE}&page=${page}`,
-			environment,
-			fetch,
-		)
+	return jobs.map((job) => {
+		const answer = answers.get(job.name)
+		const failedStep = failedStepOf(answer)
+		const stopped =
+			job.result === 'cancelled' &&
+			answer !== undefined &&
+			failedStep === undefined &&
+			!ranOutOfTime(answer, limits[job.name])
 
-		for (const job of answer?.jobs ?? []) {
-			const failed = job.steps?.find((step) => step.conclusion === 'failure')
-
-			if (failed) {
-				steps.set(job.name, failed.name)
-			}
+		return {
+			...job,
+			failedStep,
+			...(stopped && {
+				stopped,
+			}),
 		}
-
-		if ((answer?.jobs.length ?? 0) < PAGE_SIZE) {
-			break
-		}
-	}
-
-	return jobs.map((job) => ({
-		...job,
-		failedStep: steps.get(job.name),
-	}))
+	})
 }
 
-/** The conclusions that say whether the branch was well; a cancelled run says nothing. */
+/** The conclusions that say the branch was broken; a cancelled run says it only with a failed step in it. */
 const FAILED_RUNS = [
 	'failure',
 	'startup_failure',
 	'timed_out',
 ]
+
+/** Whether one attempt of a run ended broken; nothing when it does not say. */
+async function endedBroken(
+	run: {
+		attempt: number
+		conclusion: string | null
+		id: number | string | undefined
+	},
+	environment: Environment,
+	fetch: Fetch,
+): Promise<boolean | undefined> {
+	if (run.conclusion === 'cancelled') {
+		const jobs = await jobsOf(String(run.id), run.attempt, environment, fetch)
+
+		return jobs.some(failedStepOf) || undefined
+	}
+
+	return FAILED_RUNS.includes(run.conclusion ?? '')
+}
 
 /**
  * Whether the branch was broken before this run: the attempt before this
@@ -160,12 +234,24 @@ export async function wasBroken(
 			fetch,
 		)
 
-		return FAILED_RUNS.includes(before?.conclusion ?? '')
+		return (
+			(await endedBroken(
+				{
+					attempt: attempt - 1,
+					conclusion: before?.conclusion ?? null,
+					id: environment.GITHUB_RUN_ID,
+				},
+				environment,
+				fetch,
+			)) ?? false
+		)
 	}
 
 	const answer = await github<{
 		workflow_runs: {
 			conclusion: string | null
+			id: number
+			run_attempt?: number
 			run_number: number
 		}[]
 	}>(
@@ -173,16 +259,35 @@ export async function wasBroken(
 		environment,
 		fetch,
 	)
-	const last = (answer?.workflow_runs ?? [])
+	const before = (answer?.workflow_runs ?? [])
 		.filter(
 			(run) =>
 				run.run_number < Number(environment.GITHUB_RUN_NUMBER) &&
-				(run.conclusion === 'success' ||
-					FAILED_RUNS.includes(run.conclusion ?? '')),
+				[
+					'cancelled',
+					'success',
+					...FAILED_RUNS,
+				].includes(run.conclusion ?? ''),
 		)
-		.sort((left, right) => right.run_number - left.run_number)[0]
+		.sort((left, right) => right.run_number - left.run_number)
 
-	return FAILED_RUNS.includes(last?.conclusion ?? '')
+	for (const run of before) {
+		const broken = await endedBroken(
+			{
+				attempt: run.run_attempt ?? 1,
+				conclusion: run.conclusion,
+				id: run.id,
+			},
+			environment,
+			fetch,
+		)
+
+		if (broken !== undefined) {
+			return broken
+		}
+	}
+
+	return false
 }
 
 const ENTITIES: Record<string, string> = {

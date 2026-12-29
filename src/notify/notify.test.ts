@@ -426,6 +426,66 @@ describe('notify', () => {
 			expect(field('Commit')).toBe('abc1234 fix: frete')
 		})
 
+		it('reads a run its first failure cancelled as broken', async () => {
+			github['/actions/workflows/main.yml/runs'] = {
+				workflow_runs: [
+					{
+						conclusion: 'cancelled',
+						id: 5,
+						run_attempt: 1,
+						run_number: 29,
+					},
+				],
+			}
+			github['/actions/runs/5/attempts/1/jobs'] = {
+				jobs: [
+					{
+						name: 'Unit Tests · iam',
+						steps: [
+							{
+								conclusion: 'failure',
+								name: 'Unit Tests',
+							},
+						],
+					},
+				],
+			}
+
+			expect(await run('main', passed())).toEqual([
+				'sent to #pipeline: main is back to normal',
+			])
+		})
+
+		it('says nothing of a run a person stopped', async () => {
+			github['/actions/runs/7/attempts/1/jobs'] = {
+				jobs: [
+					{
+						name: 'Setup',
+						steps: [],
+					},
+				],
+			}
+
+			expect(
+				await run(
+					'main',
+					environment(
+						{
+							setup: [
+								'Setup',
+								'cancelled',
+							],
+						},
+						{
+							NOTICE_HAS_RELEASE: 'true',
+						},
+					),
+				),
+			).toEqual([
+				'nothing to tell',
+			])
+		})
+
 		it('says nothing when it was well, or when GitHub does not tell', async () => {
 			expect(await run('main', passed())).toEqual([
 				'nothing to tell',

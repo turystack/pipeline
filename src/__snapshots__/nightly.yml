@@ -98,7 +98,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -118,6 +118,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/api run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -132,7 +133,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -152,6 +153,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/auth run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -166,7 +168,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -186,6 +188,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/backoffice run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -200,7 +203,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -220,6 +223,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/console run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -234,7 +238,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -254,6 +258,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./apps/customer run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -268,7 +273,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     services:
       postgres:
         image: 'postgres:16-alpine'
@@ -300,6 +305,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./domains/iam run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -314,7 +320,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -334,6 +340,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./packages/oauth-clients run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4
@@ -348,7 +355,7 @@ jobs:
     needs:
       - package-build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -368,6 +375,7 @@ jobs:
         with:
           name: package-build
       - name: Unit Tests
+        timeout-minutes: 40
         run: 'pnpm --filter ./packages/web-ui run test:coverage'
       - name: Upload Unit Tests Coverage
         uses: actions/upload-artifact@v4

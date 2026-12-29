@@ -529,7 +529,7 @@ describe('pull-request.yml', () => {
 	})
 
 	it('uploads the coverage of every test job under a stable name', () => {
-		expect(workflow.jobs['unit-tests-app-console']?.steps.at(-1)).toEqual({
+		expect(workflow.jobs['unit-tests-app-console']?.steps.at(-2)).toEqual({
 			name: 'Upload Unit Tests Coverage',
 			uses: 'actions/upload-artifact@v4',
 			with: {
@@ -540,7 +540,7 @@ describe('pull-request.yml', () => {
 			},
 		})
 		expect(
-			workflow.jobs['unit-tests-domain-iam']?.steps.at(-1)?.with,
+			workflow.jobs['unit-tests-domain-iam']?.steps.at(-2)?.with,
 		).toMatchObject({
 			name: 'coverage-unit-tests-domain-iam',
 			path: 'domains/iam/coverage',
@@ -580,14 +580,15 @@ describe('pull-request.yml', () => {
 			(step) => step.name,
 		)
 
-		expect(staticChecks?.slice(-5)).toEqual([
+		expect(staticChecks?.slice(-6)).toEqual([
 			'Biome',
 			'Typecheck',
 			'Contract Sync',
 			'Pipeline Sync',
 			'Infra Sync',
+			'Stop The Run',
 		])
-		expect(workflow.jobs['pattern-gates']?.steps.at(-1)?.run).toBe(
+		expect(workflow.jobs['pattern-gates']?.steps.at(-2)?.run).toBe(
 			'pnpm exec turystack-proof structure',
 		)
 	})
@@ -616,6 +617,70 @@ describe('pull-request.yml', () => {
 		)
 	})
 
+	it('stops the run at the first check that fails, and no check when told not to', () => {
+		const checks = Object.keys(workflow.jobs).filter((id) =>
+			/^(static-checks|pattern-gates|unit-tests|e2e-tests)/.test(id),
+		)
+		const stops = (rendered: typeof workflow) =>
+			checks.filter((id) =>
+				rendered.jobs[id]?.steps.some(
+					(step) => step.run === 'gh run cancel "$GITHUB_RUN_ID"',
+				),
+			)
+
+		expect(stops(workflow)).toEqual(checks)
+		expect(
+			stops(
+				pullRequest({
+					...ACME,
+					failFast: false,
+				}).workflow,
+			),
+		).toEqual([])
+	})
+
+	it('limits the command, not the job: a check out of time fails, and says so', () => {
+		const unit = workflow.jobs['unit-tests-domain-iam'] as unknown as {
+			steps: {
+				name: string
+				'timeout-minutes'?: number
+			}[]
+			'timeout-minutes': number
+		}
+		const command = unit.steps.find((step) => step.name === 'Unit Tests')
+
+		expect(command?.['timeout-minutes']).toBe(40)
+		expect(unit['timeout-minutes']).toBeGreaterThan(40)
+	})
+
+	it('hands the E2E Tests the declared secrets, and makes up the rest', () => {
+		const { workflow: declared } = pullRequest({
+			...ACME,
+			e2e: {
+				generated: [
+					'PAYMENTS_WEBHOOK_SECRET',
+				],
+				secrets: {
+					PAYMENTS_SECRET_KEY: 'PAYMENTS_TEST_SECRET_KEY',
+				},
+			},
+		})
+		const steps = declared.jobs['e2e-tests-app-api']?.steps as unknown as {
+			env?: Record<string, string>
+			name: string
+			run?: string
+		}[]
+
+		expect(steps.find((step) => step.name === 'E2E Tests')?.env).toEqual({
+			PAYMENTS_SECRET_KEY: '${{ secrets.PAYMENTS_TEST_SECRET_KEY }}',
+		})
+		expect(
+			steps.find((step) => step.name === 'Prepare Environment')?.run,
+		).toContain(
+			'echo "PAYMENTS_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"',
+		)
+	})
+
 	it('fails the result job when any job failed or was cancelled', () => {
 		const result = workflow.jobs['pull-request-result']
 
@@ -636,7 +701,7 @@ describe('pull-request.yml', () => {
 		}
 
 		expect(notify.if).toBe(
-			"${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event.pull_request.head.repo.full_name == github.repository }}",
+			"${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event.pull_request.head.repo.full_name == github.repository }}",
 		)
 		expect(notify['continue-on-error']).toBe(true)
 		expect(notify.needs).not.toContain('pull-request-result')
