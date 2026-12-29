@@ -344,3 +344,47 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/${{ inputs.stage }}-acme-deploy'
       - name: Record Deployment
         run: pnpm exec turystack-infra record --stage ${{ inputs.stage }} --sha ${{ needs.resolve-artifact.outputs.sha }} --rollback
+
+  notify-discord:
+    name: Notify Discord
+    permissions:
+      actions: read
+      contents: read
+    if: ${{ always() }}
+    needs:
+      - resolve-artifact
+      - rollback-app-api
+      - rollback-app-auth
+      - rollback-app-backoffice
+      - rollback-app-blueprint
+      - rollback-app-console
+      - rollback-app-customer
+      - record-deployment
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_JOB_NAMES: '{"resolve-artifact":"Resolve Artifact","rollback-app-api":"Rollback · api","rollback-app-auth":"Rollback · auth","rollback-app-backoffice":"Rollback · backoffice","rollback-app-blueprint":"Rollback · blueprint","rollback-app-console":"Rollback · console","rollback-app-customer":"Rollback · customer","record-deployment":"Record Deployment"}'
+          NOTICE_NEEDS: ${{ toJSON(needs) }}
+          NOTICE_AUTHOR: ${{ github.actor }}
+          STAGE: ${{ inputs.stage }}
+        run: pnpm exec turystack-pipeline notify --event rollback --locale en

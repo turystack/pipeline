@@ -1,6 +1,7 @@
 import type { MobilePlatform, Stage, WorkflowId } from '@turystack/infra'
 
 import { recordPipelineArchitecture } from './architecture.js'
+import { NOTICE_LOCALES, type NoticeLocale } from './notify/messages.js'
 
 /**
  * How an app is delivered, which decides what its jobs run.
@@ -141,6 +142,14 @@ export type PipelineDeclaration = {
 	domains: readonly PipelineDomain[]
 	/** The Node major the jobs run on. */
 	node: string
+	/**
+	 * What the runs post to Discord, through the repository's secret
+	 * `DISCORD_WEBHOOK_URL`; without the secret, nothing.
+	 */
+	notifications?: {
+		/** The language of the messages. Defaults to `en`. */
+		locale?: NoticeLocale
+	}
 	packages: readonly PipelinePackage[]
 	/** The pnpm major the jobs install with. */
 	pnpm: string
@@ -157,6 +166,13 @@ export type PipelineDeclaration = {
 /** `enabled: false` keeps the workflow listed with every job disabled. On by default. */
 export type OptionalWorkflow = {
 	enabled?: boolean
+}
+
+/** The language the notices are written in. */
+export function notificationLocale(
+	declaration: Pick<PipelineDeclaration, 'notifications'>,
+): NoticeLocale {
+	return declaration.notifications?.locale ?? 'en'
 }
 
 /** The workflows `workflows` may turn off. */
@@ -343,6 +359,7 @@ export function declarationProblems(declaration: unknown): string[] {
 	}
 
 	problems.push(...enabledProblems(value))
+	problems.push(...notificationProblems(value.notifications))
 
 	const services = value.services
 
@@ -434,6 +451,28 @@ function enabledProblems(value: Record<string, unknown>): string[] {
 	}
 
 	return problems
+}
+
+/** A `notifications` that is not a language the messages exist in. */
+function notificationProblems(notifications: unknown): string[] {
+	if (notifications === undefined) {
+		return []
+	}
+
+	const locale =
+		typeof notifications === 'object' && notifications !== null
+			? (notifications as Record<string, unknown>).locale
+			: notifications
+	const known =
+		typeof notifications === 'object' &&
+		notifications !== null &&
+		(locale === undefined || NOTICE_LOCALES.some((entry) => entry === locale))
+
+	return known
+		? []
+		: [
+				`notifications: ${JSON.stringify(locale)} — expected { locale }, one of ${NOTICE_LOCALES.join(', ')}`,
+			]
 }
 
 /** The apps whose jobs call the API: an E2E suite, or a native build, which carries its address. */
@@ -592,9 +631,15 @@ export const E2E_SCRIPTS = [
 ] as const
 
 /**
- * The script of an E2E suite on the local target, every case — what a pull
- * request and a push to the base branch run, in `E2E Tests · <app>`. The
- * API's starts the app in the job on disposable services; a web app's
+ * The script of an E2E suite's critical cases on the local target — the ones
+ * marked `smoke` — which a pull request and a push to the base branch run, in
+ * `E2E Tests · <app>`.
+ */
+export const LOCAL_SMOKE_SCRIPT = 'test:e2e:smoke'
+
+/**
+ * The script of an E2E suite on the local target, every case — what the
+ * Nightly runs, in `E2E Tests · <app>`. The API's starts the app in the job on disposable services; a web app's
  * starts the API's local target the same way and previews the built sites,
  * in a browser. The same suite runs against a stage as `test:smoke` and
  * `test:e2e:full`.

@@ -15,6 +15,7 @@ import {
 	isWebApp,
 	LOCAL_E2E_SCRIPT,
 	LOCAL_SERVICES_SCRIPT,
+	LOCAL_SMOKE_SCRIPT,
 	localE2eApps,
 	MOLDA_CONFIG,
 	NATIVE_SCRIPTS,
@@ -503,8 +504,9 @@ async function testScriptProblems(
 /**
  * Each app's `e2eTests` against its `test:smoke` and `test:e2e:full`: E2E
  * Smoke runs the first after every deploy and E2E Full the second every
- * night, without `--if-present`; an API and a site also need `test:e2e`, the
- * same suite on the local target E2E Tests starts in the job. A declared app missing one fails its job;
+ * night, without `--if-present`; an API and a site also need
+ * `test:e2e:smoke` and `test:e2e`, the same suite on the local target E2E
+ * Tests starts in the job. A declared app missing one fails its job;
  * an app with them declared `e2eTests: false` is a suite no stage ever runs.
  */
 async function e2eScriptProblems(
@@ -539,13 +541,16 @@ async function e2eScriptProblems(
 		}
 
 		const local = appHasLocalE2eTests(app)
-		const localPresent = typeof scripts[LOCAL_E2E_SCRIPT] === 'string'
+		const localMissing = [
+			LOCAL_SMOKE_SCRIPT,
+			LOCAL_E2E_SCRIPT,
+		].filter((script) => typeof scripts[script] !== 'string')
 
-		if (local && !localPresent) {
+		if (local && localMissing.length > 0) {
 			problems.push(
 				app.kind === 'api'
-					? `${directory}: an API with E2E tests, but its package.json has no ${LOCAL_E2E_SCRIPT} script — E2E Tests runs the suite on the API started in the job before anything deploys; add it`
-					: `${directory}: a site with E2E tests, but its package.json has no ${LOCAL_E2E_SCRIPT} script — E2E Tests runs the suite on the local target (the API started in the job, the sites previewed) before anything deploys; add it`,
+					? `${directory}: an API with E2E tests, but its package.json has no ${localMissing.join(' and no ')} script — E2E Tests runs the critical cases (${LOCAL_SMOKE_SCRIPT}) before anything deploys and every case (${LOCAL_E2E_SCRIPT}) at night, on the API started in the job; add it`
+					: `${directory}: a site with E2E tests, but its package.json has no ${localMissing.join(' and no ')} script — E2E Tests runs the critical cases (${LOCAL_SMOKE_SCRIPT}) before anything deploys and every case (${LOCAL_E2E_SCRIPT}) at night, on the local target (the API started in the job, the sites previewed); add it`,
 			)
 		}
 

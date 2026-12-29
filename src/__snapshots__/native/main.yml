@@ -513,7 +513,7 @@ jobs:
           echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: E2E Tests
-        run: 'pnpm --filter ./apps/api run test:e2e'
+        run: 'pnpm --filter ./apps/api run test:e2e:smoke'
       - name: Upload E2E Report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -574,7 +574,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/auth
       - name: E2E Tests
-        run: 'pnpm --filter ./apps/auth run test:e2e'
+        run: 'pnpm --filter ./apps/auth run test:e2e:smoke'
       - name: Upload E2E Report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -635,7 +635,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/backoffice
       - name: E2E Tests
-        run: 'pnpm --filter ./apps/backoffice run test:e2e'
+        run: 'pnpm --filter ./apps/backoffice run test:e2e:smoke'
       - name: Upload E2E Report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -696,7 +696,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/console
       - name: E2E Tests
-        run: 'pnpm --filter ./apps/console run test:e2e'
+        run: 'pnpm --filter ./apps/console run test:e2e:smoke'
       - name: Upload E2E Report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -757,7 +757,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/customer
       - name: E2E Tests
-        run: 'pnpm --filter ./apps/customer run test:e2e'
+        run: 'pnpm --filter ./apps/customer run test:e2e:smoke'
       - name: Upload E2E Report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -1902,3 +1902,81 @@ jobs:
           if-no-files-found: ignore
           path: apps/customer/e2e-results
           retention-days: 14
+
+  notify-discord:
+    name: Notify Discord
+    permissions:
+      actions: read
+      contents: read
+    if: ${{ !cancelled() }}
+    needs:
+      - setup
+      - affected-projects
+      - package-build
+      - static-checks
+      - pattern-gates
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+      - app-build-app-api
+      - app-build-app-auth
+      - app-build-app-backoffice
+      - app-build-app-blueprint
+      - app-build-app-console
+      - app-build-app-customer
+      - static-checks-app-customer-android
+      - unit-tests-app-customer-android
+      - static-checks-app-customer-ios
+      - unit-tests-app-customer-ios
+      - app-build-app-customer-android
+      - app-build-app-customer-ios
+      - deploy-infra
+      - deploy-database-migration
+      - deploy-app-api
+      - deploy-app-auth
+      - deploy-app-backoffice
+      - deploy-app-blueprint
+      - deploy-app-console
+      - deploy-app-customer
+      - record-deployment
+      - e2e-smoke-app-api
+      - e2e-smoke-app-auth
+      - e2e-smoke-app-backoffice
+      - e2e-smoke-app-console
+      - e2e-smoke-app-customer
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","static-checks-app-customer-android":"Static Checks · customer-android","unit-tests-app-customer-android":"Unit Tests · customer-android","static-checks-app-customer-ios":"Static Checks · customer-ios","unit-tests-app-customer-ios":"Unit Tests · customer-ios","app-build-app-customer-android":"App Build · customer-android","app-build-app-customer-ios":"App Build · customer-ios","deploy-infra":"Deploy · Infra","deploy-database-migration":"Deploy · Database Migration","deploy-app-api":"Deploy · api","deploy-app-auth":"Deploy · auth","deploy-app-backoffice":"Deploy · backoffice","deploy-app-blueprint":"Deploy · blueprint","deploy-app-console":"Deploy · console","deploy-app-customer":"Deploy · customer","record-deployment":"Record Deployment","e2e-smoke-app-api":"E2E Smoke · api","e2e-smoke-app-auth":"E2E Smoke · auth","e2e-smoke-app-backoffice":"E2E Smoke · backoffice","e2e-smoke-app-console":"E2E Smoke · console","e2e-smoke-app-customer":"E2E Smoke · customer"}'
+          NOTICE_NEEDS: ${{ toJSON(needs) }}
+          NOTICE_AUTHOR: ${{ github.actor }}
+          NOTICE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: pnpm exec turystack-pipeline notify --event main --locale en

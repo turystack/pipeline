@@ -11,6 +11,8 @@ import { resolveBlueprintFolder } from './blueprint.js'
 import { declarationProblems, type PipelineDeclaration } from './declaration.js'
 import { loadInfraDeclaration } from './infra.js'
 import { loadDeclaration } from './load.js'
+import { NOTICE_LOCALES } from './notify/messages.js'
+import { NOTICE_EVENTS, notify } from './notify/notify.js'
 import { check, generate } from './sync.js'
 
 const USAGE = `Usage: turystack-pipeline <command> [--root <dir>]
@@ -21,7 +23,10 @@ const USAGE = `Usage: turystack-pipeline <command> [--root <dir>]
                          a project folder has no pipeline, or a deployable
                          app has no infra
   affected --base <ref>  list the project folders changed since <ref>, and
-                         hand them to the next jobs through GITHUB_OUTPUT`
+                         hand them to the next jobs through GITHUB_OUTPUT
+  notify --event <event> --locale <locale>
+                         post what a run has to say to the Discord address
+                         in DISCORD_WEBHOOK_URL; never fails the run`
 
 async function declaration(root: string): Promise<PipelineDeclaration> {
 	const loaded = await loadDeclaration(root)
@@ -49,8 +54,14 @@ async function main(): Promise<number> {
 			base: {
 				type: 'string',
 			},
+			event: {
+				type: 'string',
+			},
 			help: {
 				type: 'boolean',
+			},
+			locale: {
+				type: 'string',
 			},
 			root: {
 				type: 'string',
@@ -121,6 +132,27 @@ async function main(): Promise<number> {
 				: `no project changed since ${values.base}\n`,
 		)
 		await writeAffectedOutput(projects, process.env.GITHUB_OUTPUT)
+
+		return 0
+	}
+
+	if (command === 'notify') {
+		const event = NOTICE_EVENTS.find((entry) => entry === values.event)
+		const locale = NOTICE_LOCALES.find((entry) => entry === values.locale)
+
+		if (!event || !locale) {
+			throw new Error(
+				`notify needs --event (${NOTICE_EVENTS.join(', ')}) and --locale (${NOTICE_LOCALES.join(', ')})`,
+			)
+		}
+
+		await notify({
+			environment: process.env,
+			event,
+			locale,
+			log: (line) => process.stdout.write(`${line}\n`),
+			root,
+		})
 
 		return 0
 	}

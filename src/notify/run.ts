@@ -1,0 +1,427 @@
+import { execFile } from 'node:child_process'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+import type { Fetch } from './discord.js'
+
+const exec = promisify(execFile)
+
+type Environment = Record<string, string | undefined>
+
+/** One job of the run, as the notice job saw it end. */
+export type EndedJob = {
+	/** The step that failed, when GitHub told. */
+	failedStep?: string
+	name: string
+	result: string
+}
+
+/** Where the notice job downloads what the other jobs left: suite reports, sweep reports. */
+export const EVIDENCE_DIRECTORY = 'notice-evidence'
+
+/** How long one call to GitHub may take. */
+const TIMEOUT_MILLISECONDS = 10_000
+const PAGE_SIZE = 100
+
+/**
+ * The jobs the notice job waited for: their results from `NOTICE_NEEDS`
+ * (`toJSON(needs)`) and their names from `NOTICE_JOB_NAMES`, both written in the
+ * workflow — so a notice leaves even when GitHub's API answers nothing.
+ */
+export function endedJobs(environment: Environment): EndedJob[] {
+	const needs = JSON.parse(environment.NOTICE_NEEDS || '{}') as Record<
+		string,
+		{
+			result: string
+		}
+	>
+	const names = JSON.parse(environment.NOTICE_JOB_NAMES || '{}') as Record<
+		string,
+		string
+	>
+
+	return Object.entries(needs).map(([id, { result }]) => ({
+		name: names[id] ?? id,
+		result,
+	}))
+}
+
+/** An output of a job the notice job waited for. */
+export function outputOf(
+	environment: Environment,
+	job: string,
+	name: string,
+): string | undefined {
+	const needs = JSON.parse(environment.NOTICE_NEEDS || '{}') as Record<
+		string,
+		{
+			outputs?: Record<string, string>
+		}
+	>
+
+	return needs[job]?.outputs?.[name] || undefined
+}
+
+/**
+ * Reads GitHub's API with the job's own token. What it adds is a detail — a
+ * step's name, whether the run before failed — so anything wrong reads as
+ * "not known", and the notice goes without it.
+ */
+async function github<TBody>(
+	path: string,
+	environment: Environment,
+	fetch: Fetch,
+): Promise<TBody | undefined> {
+	const base = `${environment.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${environment.GITHUB_REPOSITORY}`
+
+	try {
+		const response = await fetch(`${base}${path}`, {
+			headers: {
+				accept: 'application/vnd.github+json',
+				authorization: `Bearer ${environment.GH_TOKEN ?? ''}`,
+			},
+			signal: AbortSignal.timeout(TIMEOUT_MILLISECONDS),
+		})
+
+		return response.ok ? ((await response.json()) as TBody) : undefined
+	} catch {
+		return undefined
+	}
+}
+
+/** The jobs with the step each one failed on. */
+export async function withFailedSteps(
+	jobs: readonly EndedJob[],
+	environment: Environment,
+	fetch: Fetch,
+): Promise<EndedJob[]> {
+	const steps = new Map<string, string>()
+
+	for (let page = 1; ; page++) {
+		const answer = await github<{
+			jobs: {
+				name: string
+				steps?: {
+					conclusion: string | null
+					name: string
+				}[]
+			}[]
+		}>(
+			`/actions/runs/${environment.GITHUB_RUN_ID}/attempts/${environment.GITHUB_RUN_ATTEMPT ?? 1}/jobs?per_page=${PAGE_SIZE}&page=${page}`,
+			environment,
+			fetch,
+		)
+
+		for (const job of answer?.jobs ?? []) {
+			const failed = job.steps?.find((step) => step.conclusion === 'failure')
+
+			if (failed) {
+				steps.set(job.name, failed.name)
+			}
+		}
+
+		if ((answer?.jobs.length ?? 0) < PAGE_SIZE) {
+			break
+		}
+	}
+
+	return jobs.map((job) => ({
+		...job,
+		failedStep: steps.get(job.name),
+	}))
+}
+
+/** The conclusions that say whether the branch was well; a cancelled run says nothing. */
+const FAILED_RUNS = [
+	'failure',
+	'startup_failure',
+	'timed_out',
+]
+
+/**
+ * Whether the branch was broken before this run: the attempt before this
+ * one failed, or the last run of this workflow on the branch that ended in
+ * a success or a failure did.
+ */
+export async function wasBroken(
+	workflow: string,
+	environment: Environment,
+	fetch: Fetch,
+): Promise<boolean> {
+	const attempt = Number(environment.GITHUB_RUN_ATTEMPT ?? 1)
+
+	if (attempt > 1) {
+		const before = await github<{
+			conclusion: string | null
+		}>(
+			`/actions/runs/${environment.GITHUB_RUN_ID}/attempts/${attempt - 1}`,
+			environment,
+			fetch,
+		)
+
+		return FAILED_RUNS.includes(before?.conclusion ?? '')
+	}
+
+	const answer = await github<{
+		workflow_runs: {
+			conclusion: string | null
+			run_number: number
+		}[]
+	}>(
+		`/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(environment.GITHUB_REF_NAME ?? '')}&status=completed&per_page=50`,
+		environment,
+		fetch,
+	)
+	const last = (answer?.workflow_runs ?? [])
+		.filter(
+			(run) =>
+				run.run_number < Number(environment.GITHUB_RUN_NUMBER) &&
+				(run.conclusion === 'success' ||
+					FAILED_RUNS.includes(run.conclusion ?? '')),
+		)
+		.sort((left, right) => right.run_number - left.run_number)[0]
+
+	return FAILED_RUNS.includes(last?.conclusion ?? '')
+}
+
+const ENTITIES: Record<string, string> = {
+	'&amp;': '&',
+	'&apos;': "'",
+	'&gt;': '>',
+	'&lt;': '<',
+	'&quot;': '"',
+}
+
+/** The cases a JUnit report says failed, by name, each once. */
+export function failedCases(junit: string): string[] {
+	const names = junit
+		.split(/<testcase\b/)
+		.slice(1)
+		.flatMap((entry) => {
+			const [tag = ''] = /^[^>]*(?:"[^"]*"[^>]*)*>/.exec(entry) ?? []
+			const name = /\sname="([^"]*)"/.exec(tag)?.[1]
+			const failed =
+				!tag.endsWith('/>') &&
+				/<(?:failure|error)\b/.test(entry.split('</testcase>')[0] ?? '')
+
+			return failed && name
+				? [
+						name.replace(
+							/&(?:amp|apos|gt|lt|quot);/g,
+							(entity) => ENTITIES[entity] ?? entity,
+						),
+					]
+				: []
+		})
+
+	return [
+		...new Set(names),
+	]
+}
+
+/** The files under a folder whose names pass, with their text; none when it is not there. */
+async function filesUnder(
+	directory: string,
+	matches: (path: string) => boolean,
+): Promise<
+	{
+		path: string
+		text: string
+	}[]
+> {
+	const paths = await readdir(directory, {
+		recursive: true,
+	}).catch(() => [])
+
+	return Promise.all(
+		paths
+			.filter(matches)
+			.sort()
+			.map(async (path) => ({
+				path,
+				text: await readFile(join(directory, path), 'utf8'),
+			})),
+	)
+}
+
+/** The scenarios that failed, in the suite reports the notice job downloaded. */
+export async function failedScenarios(root: string): Promise<string[]> {
+	const reports = await filesUnder(join(root, EVIDENCE_DIRECTORY), (path) =>
+		path.endsWith('.xml'),
+	)
+
+	return [
+		...new Set(reports.flatMap(({ text }) => failedCases(text))),
+	]
+}
+
+/** What a stage's Test Sweeper left behind. */
+export type SweepLeftover = {
+	organizations: number
+	/** The outside services that kept something. */
+	providers: string[]
+	runs: number
+	stage: string
+	users: number
+}
+
+/** The file a Test Sweeper keeps the API's answer in, inside its artifact. */
+export const SWEEP_REPORT = 'sweep.json'
+
+/** The artifact that holds it: `test-sweep-prd`. */
+export function sweepArtifact(stage: string): string {
+	return `test-sweep-${stage}`
+}
+
+type SweepReport = {
+	failed_run_ids: string[]
+	orphan_organizations?: number
+	orphan_users?: number
+	orphans_purged?: boolean
+	providers?: SweepProvider[]
+	runs?: {
+		ledger_removed: boolean
+		providers?: SweepProvider[]
+	}[]
+}
+
+type SweepProvider = {
+	provider: string
+	status: string
+}
+
+/** The sweep's report wherever the error body holds it. */
+function sweepReportOf(value: unknown): SweepReport | undefined {
+	if (typeof value !== 'object' || value === null) {
+		return undefined
+	}
+
+	if ('failed_run_ids' in value) {
+		return value as SweepReport
+	}
+
+	return Object.values(value)
+		.map(sweepReportOf)
+		.find((report) => report !== undefined)
+}
+
+function leftoverOf(stage: string, report: SweepReport): SweepLeftover {
+	const kept = (report.runs ?? []).filter((run) => !run.ledger_removed)
+	const orphans = report.orphans_purged === false
+	const providers = [
+		...(report.providers ?? []),
+		...kept.flatMap((run) => run.providers ?? []),
+	]
+		.filter(({ status }) => status === 'failed')
+		.map(({ provider }) => provider)
+
+	return {
+		organizations: orphans ? (report.orphan_organizations ?? 0) : 0,
+		providers: [
+			...new Set(providers),
+		].sort(),
+		runs: report.failed_run_ids.length + kept.length,
+		stage,
+		users: orphans ? (report.orphan_users ?? 0) : 0,
+	}
+}
+
+/**
+ * What each Test Sweeper that failed says is left, by stage. One that failed
+ * before the API answered its report — no credentials, the API down — is not
+ * here: nobody knows what is left there.
+ */
+export async function sweepLeftovers(
+	root: string,
+	stages: readonly string[],
+): Promise<SweepLeftover[]> {
+	const leftovers = await Promise.all(
+		stages.map(async (stage) => {
+			const [file] = await filesUnder(
+				join(root, EVIDENCE_DIRECTORY, sweepArtifact(stage)),
+				(path) => path.endsWith(SWEEP_REPORT),
+			)
+
+			try {
+				const report = sweepReportOf(JSON.parse(file?.text ?? 'null'))
+
+				return report
+					? [
+							leftoverOf(stage, report),
+						]
+					: []
+			} catch {
+				return []
+			}
+		}),
+	)
+
+	return leftovers.flat()
+}
+
+export type Git = (args: string[], cwd: string) => Promise<string>
+
+const runGit: Git = async (args, cwd) => {
+	const { stdout } = await exec('git', args, {
+		cwd,
+	})
+
+	return stdout.trim()
+}
+
+/** The release tag of a commit, or its short sha when it has none. */
+export async function versionOf(
+	sha: string,
+	root: string,
+	git: Git = runGit,
+): Promise<string> {
+	const tags = await git(
+		[
+			'tag',
+			'--points-at',
+			sha,
+			'--list',
+			'v*',
+			'--sort=-creatordate',
+		],
+		root,
+	).catch(() => '')
+
+	return tags.split('\n')[0] || sha.slice(0, 7)
+}
+
+/** The subjects of the commits a version adds to the one before it, newest first. */
+export async function commitsOf(
+	version: string,
+	root: string,
+	git: Git = runGit,
+): Promise<string[]> {
+	try {
+		const before = await git(
+			[
+				'describe',
+				'--tags',
+				'--abbrev=0',
+				'--match',
+				'v*',
+				`${version}^`,
+			],
+			root,
+		)
+		const subjects = await git(
+			[
+				'log',
+				'--no-merges',
+				'--format=%s',
+				`${before}..${version}`,
+			],
+			root,
+		)
+
+		return subjects.split('\n').filter(Boolean)
+	} catch {
+		// The first version has none before it.
+		return []
+	}
+}

@@ -2,27 +2,36 @@ import {
 	declaredStages,
 	deployedApps,
 	isDeclaredStage,
-	notifyStage,
 	testEnvironmentName,
 } from '@turystack/infra'
 
 import { e2eSteps, stageEnvironment } from './deploy.js'
 import { nightlyNativeJobs } from './native.js'
+import { ANY_FAILED, NOTIFY_JOB, notifyJob } from './notify.js'
 import {
+	e2eTestsJob,
 	packageBuildJob,
 	setupJob,
 	unitTestsJob,
 	verifyResults,
 } from './pull-request.js'
-import { assumeRole, job, OIDC_PERMISSIONS, setupSteps } from './steps.js'
+import {
+	ACTIONS,
+	assumeRole,
+	job,
+	OIDC_PERMISSIONS,
+	setupSteps,
+} from './steps.js'
 
 import {
 	e2eTestApps,
+	localE2eApps,
 	type PipelineDeclaration,
 	unitTestProjects,
 } from '../declaration.js'
 import type { InfraDeclaration } from '../infra.js'
 import { projectJobName, STAGE_NAMES } from '../names.js'
+import { SWEEP_REPORT, sweepArtifact } from '../notify/run.js'
 import { spaced, type YamlMap } from '../yaml.js'
 
 /** 05:00 UTC, every night. */
@@ -34,27 +43,22 @@ export const NIGHTLY_SCHEDULE = '0 5 * * *'
  * as no body at all, which it refuses with 400. `--fail-with-body` fails the
  * step on any 4xx or 5xx and prints what the API answered: a sweep that
  * leaves anything behind answers 500 `testing.sweep_incomplete` with its
- * report, which then reads in the job's log.
+ * report, which then reads in the job's log and is kept for the notice.
  */
-export const SWEEP_COMMAND =
-	'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data \'{}\' "$API_URL/api/v1/test/sweeps"'
-
-/** The link a failure notice carries. */
-const RUN_URL =
-	'${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+export const SWEEP_COMMAND = `curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data '{}' "$API_URL/api/v1/test/sweeps" | tee ${SWEEP_REPORT}`
 
 /**
  * `.github/workflows/nightly.yml`: once a night, every project whether it
  * changed or not — Unit Tests of each (a domain's on the declared
- * services), a native app's on its own runner, E2E Full of every app
- * with an E2E suite (the API, each SPA, the workers) against `dev` — and,
- * per stage, Infra Drift and the Test
- * Sweeper, with a Dependency Audit. The last job posts to Discord when any
- * of them failed, with the link to the run.
+ * services), a native app's on its own runner, E2E Tests of the API and
+ * each site on the local target, every case, and E2E Full of every app with
+ * an E2E suite (the API, each SPA, the workers) against `dev` — with a
+ * Dependency Audit and, per stage, Infra Drift and the Test Sweeper. The
+ * last job posts to Discord when any of them failed.
  *
- * Only the declared stages: E2E Full and the Discord notice need `dev`
- * (`prd-tests` takes only `v*` tags, and a full suite never runs against
- * `prd`); without it the last job only fails the run, and GitHub notifies.
+ * Only the declared stages: E2E Full needs `dev` (a full suite never runs
+ * against `prd`). `prd` is swept with its test role, and never
+ * drift-checked: its deploy role trusts no schedule.
  */
 export function renderNightly(
 	declaration: PipelineDeclaration,
@@ -84,10 +88,14 @@ export function renderNightly(
 		jobs[`unit-tests-${unit.id}`] = unitTestsJob(declaration, unit, false)
 	}
 
+	for (const app of localE2eApps(declaration)) {
+		jobs[`e2e-tests-${app.id}`] = e2eTestsJob(declaration, app, false)
+	}
+
 	Object.assign(jobs, nightlyNativeJobs(declaration))
 
 	const stages = declaredStages(infra)
-	// `prd` trusts no schedule: its environments take a tag or a Rollback.
+	// The deploy role of `prd` trusts no schedule: a tag or a Rollback only.
 	const nightlyStages = stages.filter((stage) => stage !== 'prd')
 
 	const deployed = deployedApps(infra).map(({ app }) => app)
@@ -143,7 +151,7 @@ export function renderNightly(
 	}
 
 	if (infra.api) {
-		for (const stage of nightlyStages) {
+		for (const stage of stages) {
 			jobs[`test-sweeper-${stage}`] = job({
 				environment: testEnvironmentName(stage),
 				name: projectJobName('testSweeper', stage),
@@ -160,6 +168,19 @@ export function renderNightly(
 					{
 						name: 'Sweep Test Runs',
 						run: SWEEP_COMMAND,
+						// `bash` by name runs with pipefail: the call's failure is the step's.
+						shell: 'bash',
+					},
+					{
+						if: '${{ failure() }}',
+						name: 'Upload Sweep Report',
+						uses: ACTIONS.uploadArtifact,
+						with: {
+							'if-no-files-found': 'ignore',
+							name: sweepArtifact(stage),
+							path: SWEEP_REPORT,
+							'retention-days': 7,
+						},
 					},
 				],
 			})
@@ -167,36 +188,25 @@ export function renderNightly(
 	}
 
 	const checked = Object.keys(jobs)
-	const notify = notifyStage(stages)
 
-	jobs['nightly-result'] = notify
-		? job({
-				environment: testEnvironmentName(notify),
-				if: '${{ always() }}',
-				name: 'Nightly Result',
-				needs: checked,
-				permissions: OIDC_PERMISSIONS,
-				steps: [
-					...setupSteps(declaration),
-					assumeRole(infra, {
-						tests: notify,
-					}),
-					{
-						if: "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}",
-						name: 'Notify Discord',
-						run: `pnpm exec turystack-infra notify --stage ${notify} --message "Nightly failed: ${RUN_URL}"`,
-					},
-					verifyResults('the Nightly'),
-				],
-			})
-		: job({
-				if: '${{ always() }}',
-				name: 'Nightly Result',
-				needs: checked,
-				steps: [
-					verifyResults('the Nightly'),
-				],
-			})
+	jobs['nightly-result'] = job({
+		if: '${{ always() }}',
+		name: 'Nightly Result',
+		needs: checked,
+		steps: [
+			verifyResults('the Nightly'),
+		],
+	})
+	jobs[NOTIFY_JOB] = notifyJob({
+		declaration,
+		event: 'nightly',
+		evidence: sweepArtifact('*'),
+		if: `!cancelled() && ${ANY_FAILED}`,
+		jobs,
+		without: [
+			'nightly-result',
+		],
+	})
 
 	return spaced({
 		concurrency: {

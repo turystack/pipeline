@@ -35,6 +35,9 @@ const BLUEPRINT_DIRECTORY = 'blueprint'
 /** What GitHub calls "before" on a branch's first push: there is nothing to compare with. */
 const NO_COMMIT = /^0+$/
 
+/** A text at the root — the README, the changelog: no project reads one. */
+const ROOT_TEXT = /^[^/]+\.md$/
+
 const PROJECT_FILE = /^((?:apps|domains|packages)\/[^/]+)\//
 
 /**
@@ -48,7 +51,8 @@ const PROJECT_FILE = /^((?:apps|domains|packages)\/[^/]+)\//
  * which files changed — only which projects depend on the ones that did,
  * through `--filter "...{./<folder>}"`. A change outside the project
  * folders — the lockfile, a root config, the skills, this pipeline — can
- * reach any project, so it affects all of them.
+ * reach any project, so it affects all of them. A Markdown file at the root
+ * reaches none.
  */
 export async function affectedProjects(
 	root: string,
@@ -75,7 +79,7 @@ export async function affectedProjects(
 	)
 		.split('\n')
 		.map((line) => line.trim())
-		.filter(Boolean)
+		.filter((file) => file !== '' && !ROOT_TEXT.test(file))
 
 	// A project folder outside the groups — the blueprint at the root — is
 	// found by its own name; the rest by their group.

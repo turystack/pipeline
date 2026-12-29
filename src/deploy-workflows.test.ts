@@ -1,6 +1,9 @@
 import { execFile } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import {
 	deployRoleWorkflows,
@@ -302,6 +305,7 @@ describe('main.yml', () => {
 			'E2E Smoke · backoffice',
 			'E2E Smoke · console',
 			'E2E Smoke · customer',
+			'Notify Discord',
 		])
 		expect(main.on).toEqual({
 			push: {
@@ -537,6 +541,7 @@ describe('release.yml', () => {
 			'Staging E2E Smoke · backoffice',
 			'Staging E2E Smoke · console',
 			'Staging E2E Smoke · customer',
+			'Notify Approval',
 			'Promote',
 			'Production Deploy · Infra',
 			'Production Deploy · Database Migration',
@@ -552,6 +557,7 @@ describe('release.yml', () => {
 			'Production E2E Smoke · backoffice',
 			'Production E2E Smoke · console',
 			'Production E2E Smoke · customer',
+			'Notify Discord',
 		])
 		expect(release.jobs.promote?.needs).toEqual([
 			'staging-e2e-smoke-app-api',
@@ -610,6 +616,11 @@ describe('nightly.yml', () => {
 			'Unit Tests · iam',
 			'Unit Tests · oauth-clients',
 			'Unit Tests · web-ui',
+			'E2E Tests · api',
+			'E2E Tests · auth',
+			'E2E Tests · backoffice',
+			'E2E Tests · console',
+			'E2E Tests · customer',
 			'E2E Full · api',
 			'E2E Full · auth',
 			'E2E Full · backoffice',
@@ -619,7 +630,9 @@ describe('nightly.yml', () => {
 			'Infra Drift · stg',
 			'Test Sweeper · dev',
 			'Test Sweeper · stg',
+			'Test Sweeper · prd',
 			'Nightly Result',
+			'Notify Discord',
 		])
 
 		for (const [id, job] of Object.entries(nightly.jobs)) {
@@ -629,28 +642,34 @@ describe('nightly.yml', () => {
 		const result = nightly.jobs['nightly-result']
 
 		expect(result?.if).toBe('${{ always() }}')
-		expect(result?.needs).toHaveLength(Object.keys(nightly.jobs).length - 1)
-
-		const notify = result?.steps.find((step) => step.name === 'Notify Discord')
-
-		expect(notify?.if).toContain("contains(needs.*.result, 'failure')")
-		expect(String(notify?.run)).toContain(
-			'turystack-infra notify --stage dev --message "Nightly failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"',
+		expect(result?.needs).toHaveLength(Object.keys(nightly.jobs).length - 2)
+		expect(result?.steps.map((step) => step.name)).toEqual([
+			'Verify Results',
+		])
+		expect(nightly.jobs['notify-discord']?.if).toBe(
+			"${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}",
 		)
-		expect(result?.steps.at(-1)?.name).toBe('Verify Results')
+		// The night runs every case of the local suite, whatever is deployed.
+		expect(runs(nightly.jobs['e2e-tests-app-api']).at(-1)).toBe(
+			'pnpm --filter ./apps/api run test:e2e',
+		)
 	})
 
 	it('sweeps each stage through its test audience, under its test role, and checks each for drift with its deploy role', () => {
 		for (const stage of [
 			'dev',
 			'stg',
+			'prd',
 		]) {
 			const sweeper = nightly.jobs[`test-sweeper-${stage}`]
 
 			expect(runs(sweeper).at(-1)).toBe(SWEEP_COMMAND)
 			expect(sweeper?.environment).toBe(`${stage}-tests`)
 			expect(JSON.stringify(sweeper)).toContain(`role/${stage}-acme-tests`)
-			expect(nightly.jobs[`infra-drift-${stage}`]?.environment).toBe(stage)
+			// `prd`: swept with its test role, its deploy role never named.
+			expect(nightly.jobs[`infra-drift-${stage}`]?.environment).toBe(
+				stage === 'prd' ? undefined : stage,
+			)
 		}
 
 		expect(SWEEP_COMMAND).toContain('--header "content-type: application/json"')
@@ -658,7 +677,7 @@ describe('nightly.yml', () => {
 		expect(runs(nightly.jobs['infra-drift-stg'])).toContain(
 			'pnpm exec turystack-infra drift --stage stg',
 		)
-		expect(nightly.jobs['nightly-result']?.environment).toBe('dev-tests')
+		expect(JSON.stringify(nightly)).not.toContain('role/prd-acme-deploy')
 	})
 
 	it('sends the sweep a JSON body, and fails printing the report when the sweep leaves anything behind', async () => {
@@ -697,7 +716,8 @@ describe('nightly.yml', () => {
 		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
 
 		const { port } = server.address() as AddressInfo
-		// The step as the runner runs it: bash, the stage's values in the environment.
+		const directory = mkdtempSync(join(tmpdir(), 'pipeline-sweep-'))
+		// The step as the runner runs `shell: bash`, the stage's values in the environment.
 		const sweep = () =>
 			new Promise<{
 				code: number
@@ -706,10 +726,13 @@ describe('nightly.yml', () => {
 				execFile(
 					'bash',
 					[
+						'-eo',
+						'pipefail',
 						'-c',
 						SWEEP_COMMAND,
 					],
 					{
+						cwd: directory,
 						env: {
 							...process.env,
 							API_URL: `http://127.0.0.1:${port}`,
@@ -751,7 +774,13 @@ describe('nightly.yml', () => {
 
 			expect(failed.code).not.toBe(0)
 			expect(failed.output).toContain('testing.sweep_incomplete')
+			expect(readFileSync(join(directory, 'sweep.json'), 'utf8')).toBe(
+				answer.body,
+			)
 		} finally {
+			rmSync(directory, {
+				recursive: true,
+			})
 			await new Promise((resolve) => server.close(resolve))
 		}
 	})
@@ -786,6 +815,7 @@ describe('rollback.yml', () => {
 			'Rollback · console',
 			'Rollback · customer',
 			'Record Deployment',
+			'Notify Discord',
 		])
 		expect(runs(rollback.jobs['rollback-app-api'])).toContain(
 			'pnpm exec turystack-infra deploy-api --stage ${{ inputs.stage }} --image ${{ needs.resolve-artifact.outputs.sha }}',
@@ -795,6 +825,11 @@ describe('rollback.yml', () => {
 		)
 
 		for (const [id, job] of Object.entries(rollback.jobs)) {
+			// It reaches no stage: it only tells how the others ended.
+			if (id === 'notify-discord') {
+				continue
+			}
+
 			expect(job.environment, id).toBe('${{ inputs.stage }}')
 
 			for (const run of runs(job)) {
@@ -1288,7 +1323,9 @@ describe('declared stages', () => {
 		// Every job that deploys, so re-running one failed job keeps the guard
 		// (a re-run never re-runs the jobs before it).
 		expect(guarded(rollback.jobs, 'Refuse While Release Runs')).toEqual(
-			Object.keys(rollback.jobs).sort(),
+			Object.keys(rollback.jobs)
+				.filter((id) => id !== 'notify-discord')
+				.sort(),
 		)
 		expect(guarded(release.jobs, 'Refuse While Rollback Runs')).toEqual(
 			Object.entries(release.jobs)
@@ -1328,7 +1365,7 @@ describe('declared stages', () => {
 		expect(rollbackGuard).toContain('--workflow release.yml')
 	})
 
-	it('names only prd anywhere, and has no Infra Preview, E2E Full, drift or Discord notice without dev', () => {
+	it('names only prd anywhere, and has no Infra Preview, E2E Full or drift without dev, and still runs the whole local suite and the sweep at night', () => {
 		const rendered = render(PRD_ONLY)
 		const text = Object.values(rendered).join('\n')
 
@@ -1341,14 +1378,16 @@ describe('declared stages', () => {
 
 		expect(
 			Object.keys(nightly.jobs).filter(
-				(id) =>
-					id.startsWith('e2e-full-') ||
-					id.startsWith('infra-drift-') ||
-					id.startsWith('test-sweeper-'),
+				(id) => id.startsWith('e2e-full-') || id.startsWith('infra-drift-'),
 			),
 		).toEqual([])
-		expect(nightly.jobs['nightly-result']?.environment).toBeUndefined()
-		expect(runs(nightly.jobs['nightly-result'])).toHaveLength(1)
+		expect(Object.keys(nightly.jobs)).toEqual(
+			expect.arrayContaining([
+				'e2e-tests-app-api',
+				'notify-discord',
+				'test-sweeper-prd',
+			]),
+		)
 		expect(
 			(
 				workflow('rollback.yml', PRD_ONLY).on as {

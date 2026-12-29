@@ -1,0 +1,171 @@
+import { WORKFLOW_FILES } from '@turystack/infra'
+
+import { type Fetch, type Send, sendNotice } from './discord.js'
+import type { NoticeLocale } from './messages.js'
+import {
+	endedBadly,
+	type NoticeEvent,
+	noticesOf,
+	type RunFacts,
+} from './notices.js'
+import {
+	commitsOf,
+	endedJobs,
+	failedScenarios,
+	type Git,
+	outputOf,
+	sweepLeftovers,
+	versionOf,
+	wasBroken,
+	withFailedSteps,
+} from './run.js'
+
+import { projectJobName } from '../names.js'
+
+/** The GitHub secret with the address the notices are posted to. */
+export const WEBHOOK_SECRET = 'DISCORD_WEBHOOK_URL'
+
+/** The events a notice job names on its command line. */
+export const NOTICE_EVENTS: readonly NoticeEvent[] = [
+	'approval',
+	'main',
+	'nightly',
+	'pull-request',
+	'release',
+	'rollback',
+]
+
+export type NotifyOptions = Send & {
+	environment: Record<string, string | undefined>
+	event: NoticeEvent
+	git?: Git
+	locale: NoticeLocale
+	log: (line: string) => void
+	root: string
+}
+
+/** Reads what the event's notices say, and nothing the others would. */
+async function factsOf(options: NotifyOptions): Promise<RunFacts> {
+	const { environment, event, git, root } = options
+	const fetch: Fetch = options.fetch ?? globalThis.fetch
+	const repository = `${environment.GITHUB_SERVER_URL ?? 'https://github.com'}/${environment.GITHUB_REPOSITORY}`
+	const ended = endedJobs(environment)
+	const jobs = ended.some(endedBadly)
+		? await withFailedSteps(ended, environment, fetch)
+		: ended
+	const facts: RunFacts = {
+		author: environment.NOTICE_AUTHOR ?? '',
+		jobs,
+		runUrl: `${repository}/actions/runs/${environment.GITHUB_RUN_ID}`,
+		stage: environment.STAGE || undefined,
+	}
+
+	switch (event) {
+		case 'pull-request':
+			return {
+				...facts,
+				pullRequest: {
+					number: environment.NOTICE_PULL_REQUEST_NUMBER ?? '',
+					title: environment.NOTICE_PULL_REQUEST_TITLE ?? '',
+				},
+			}
+		case 'main':
+			return {
+				...facts,
+				commit: [
+					environment.GITHUB_SHA?.slice(0, 7),
+					environment.NOTICE_COMMIT_MESSAGE?.split('\n')[0],
+				]
+					.filter(Boolean)
+					.join(' '),
+				wasBroken:
+					!jobs.some(endedBadly) &&
+					(await wasBroken(WORKFLOW_FILES.main, environment, fetch)),
+			}
+		case 'nightly':
+			return {
+				...facts,
+				sweeps: await sweepLeftovers(
+					root,
+					jobs
+						.filter(endedBadly)
+						.map(({ name }) => name)
+						.filter((name) =>
+							name.startsWith(projectJobName('testSweeper', '')),
+						)
+						.map((name) =>
+							name.slice(projectJobName('testSweeper', '').length),
+						),
+				),
+			}
+		case 'rollback': {
+			const to = outputOf(environment, 'resolve-artifact', 'sha')
+			const from = outputOf(environment, 'resolve-artifact', 'current')
+
+			return {
+				...facts,
+				from: from && (await versionOf(from, root, git)),
+				version: to && (await versionOf(to, root, git)),
+			}
+		}
+		default: {
+			const version = environment.GITHUB_REF_NAME ?? ''
+
+			return {
+				...facts,
+				commits: await commitsOf(version, root, git),
+				rollbackUrl:
+					environment.NOTICE_HAS_ROLLBACK === 'true'
+						? `${repository}/actions/workflows/${WORKFLOW_FILES.rollback}`
+						: undefined,
+				scenarios: await failedScenarios(root),
+				version,
+			}
+		}
+	}
+}
+
+/**
+ * `turystack-pipeline notify`: the last step of a run. It posts what the run
+ * has to say and never fails it — a project without the secret, Discord
+ * down, a report nobody can read: each is a line in the log and nothing
+ * more, and no line holds the address.
+ */
+export async function notify(options: NotifyOptions): Promise<void> {
+	const webhook = options.environment[WEBHOOK_SECRET]?.trim()
+
+	if (!webhook) {
+		options.log(
+			`${WEBHOOK_SECRET} is not a secret of this repository: nothing was sent`,
+		)
+
+		return
+	}
+
+	try {
+		const notices = noticesOf(
+			options.event,
+			await factsOf(options),
+			options.locale,
+		)
+
+		if (notices.length === 0) {
+			options.log('nothing to tell')
+		}
+
+		// One at a time: Discord shows them in this order.
+		for (const notice of notices) {
+			const problem = await sendNotice(webhook, notice, options)
+
+			options.log(
+				problem
+					? `::warning::the notice was not sent: ${problem}`
+					: `sent: ${notice.title}`,
+			)
+		}
+	} catch (error) {
+		options.log(
+			`::warning::the notice was not sent (${error instanceof Error ? error.name : 'unknown error'})`,
+		)
+	}
+}

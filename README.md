@@ -147,15 +147,17 @@ turystack-pipeline affected --base origin/main
   affects both; pnpm only answers who depends on them
   (`pnpm --filter "...{./<folder>}"`). A change in
   `.board/` affects the blueprint; any other change outside the project folders
-  affects every project. In a workflow it writes `projects=<json>` to
+  affects every project; a Markdown file at the root affects none. In a
+  workflow it writes `projects=<json>` to
   `GITHUB_OUTPUT`.
 
 An app of kind `api`, `spa` or `workers` has an E2E suite against a stage
 unless it is declared with `e2eTests: false` (a `docs` app has none unless
 declared `e2eTests: true`): `test:smoke`, which E2E Smoke runs after every
 deploy, and `test:e2e:full`, which E2E Full runs every night. An `api` and
-an `spa` run the same suite on the local target too: `test:e2e`, which E2E
-Tests runs in every pull request and every push to the base branch — the API
+an `spa` run the same suite on the local target too, in E2E Tests:
+`test:e2e:smoke`, the critical cases alone, in every pull request and every
+push to the base branch; `test:e2e`, every case, every night — the API
 started inside the job; for a site, the API's local target started by its
 Playwright config and every site built in the job and previewed. The suite
 lives in `<app>/e2e/` for the API and every site alike — the API's
@@ -204,10 +206,11 @@ job name is English, every word capitalised; a per-project job ends in
 | Static Checks | Biome · Typecheck · Contract Sync (regenerates the OpenAPI documents and each `~sdk`, the E2E suite's included, fails on a diff) · Pipeline Sync |
 | Pattern Gates | `turystack-proof structure` |
 | Unit Tests · `<project>` | `test:coverage` — the per-file floor on — of each affected app, package and domain, one run; a domain's job starts the declared service containers (Postgres; DynamoDB local and Redis only when declared) with `TEST_DATABASE_URL` for its database cases; uploads `<project>/coverage` as `coverage-unit-tests-<group>-<name>` |
-| E2E Tests · `<api>` | `test:e2e` of the affected API: its E2E suite, every case, against the API its own setup starts in the job on the declared service containers, with their variables — `E2E_DATABASE_URL` a `<api>_e2e` database the setup creates, migrates and seeds; `.env.example` copied for the shape, `ACCESS_SECRET` and `TEST_API_KEY` minted for the run; with `floci` declared, on the repository's compose instead (`Start Local Services`: `pnpm docker:up`; every local service and Floci, the addresses of `.env.example`, no service container, 25 minutes, the compose's and the Lambda containers' logs on a failure); uploads `e2e-results` as `e2e-tests-app-<api>` |
-| E2E Tests · `<spa>` | `test:e2e` of a site: its Playwright suite, every case (project `local`), against the API's local target (`e2e:serve`, the same database and services as the API's E2E Tests) and every site built (`Build Sites`) and behind `vite preview`, in Playwright's Chromium (`Install Browsers`); runs when the site, the API or any site changed; uploads `e2e-results` as `e2e-tests-app-<spa>` |
+| E2E Tests · `<api>` | `test:e2e:smoke` of the affected API: the critical cases of its E2E suite (every case, `test:e2e`, in the Nightly, with 60 minutes), against the API its own setup starts in the job on the declared service containers, with their variables — `E2E_DATABASE_URL` a `<api>_e2e` database the setup creates, migrates and seeds; `.env.example` copied for the shape, `ACCESS_SECRET` and `TEST_API_KEY` minted for the run; with `floci` declared, on the repository's compose instead (`Start Local Services`: `pnpm docker:up`; every local service and Floci, the addresses of `.env.example`, no service container, 25 minutes, the compose's and the Lambda containers' logs on a failure); uploads `e2e-results` as `e2e-tests-app-<api>` |
+| E2E Tests · `<spa>` | `test:e2e:smoke` of a site: the `@smoke` cases of its Playwright suite (project `local-smoke`; every case, `test:e2e`, in the Nightly), against the API's local target (`e2e:serve`, the same database and services as the API's E2E Tests) and every site built (`Build Sites`) and behind `vite preview`, in Playwright's Chromium (`Install Browsers`); runs when the site, the API or any site changed; uploads `e2e-results` as `e2e-tests-app-<spa>` |
 | App Build · `<app>` | the build of each affected app, after Package Build and every check; nothing is published |
 | Pull Request Result | one required check: fails when any job failed or was cancelled |
+| Notify Discord | posts a failure, see [Notices on Discord](#notices-on-discord) |
 
 A per-project job not affected by the change is skipped.
 
@@ -231,7 +234,7 @@ a repository with deployable apps has no `infra/infra.ts` at all
 Every AWS step assumes a role through GitHub's OIDC token — no key is stored:
 `<stage>-<project>-deploy` in a deploy job, which names the stage's
 environment (`dev`, `stg`, `prd`); `<stage>-<project>-tests` in a job that
-runs a suite's code — E2E Smoke, E2E Full, the Test Sweeper, Nightly Result —
+runs a suite's code — E2E Smoke, E2E Full, the Test Sweeper —
 which names the stage's test environment (`dev-tests`, `stg-tests`,
 `prd-tests`); `<project>-preview` (read-only) in Infra Preview. The test role
 reads the suite's parameters by name and invokes the stage's handlers, and
@@ -248,7 +251,7 @@ stage passes `--stage`.
 | `pull-request.yml` | a pull request | the table above · `Infra Preview` (comments `turystack-infra preview` and `nestjs-events diff` on the pull request; the only job with `pull-requests: write`; skipped for forks) |
 | `main.yml` | a push to the base branch | the checks of the affected projects · `App Build · <app>` for **every** deployable app, storing its artifact under the commit's sha, once (the API's image in ECR, immutable tags, and with `runtime: 'serverless'` in any stage its functions, cut by `nestjs-serverless build`; the rest in the artifacts bucket, written with `If-None-Match` — a second build of the commit fails instead of replacing it; the blueprint's build only proves it builds, with no role) · `Deploy · Infra` → `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) → `Deploy · <workers>` (with `realtime`, then the authorizer: `deploy-realtime` from the same workers artifact — until it runs every connect is refused) ∥ `Deploy · <site>` ∥ `Deploy · <blueprint>` (Amplify builds the run's commit; the job waits up to 50 minutes) → `Record Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite, side by side (in `dev-tests`, under the test role), all in `dev` |
 | `release.yml` | a `v*` tag | the same deploy into each stage of the project's own (`Qa …`), one after the other, then into `stg` (`Staging …`), `Promote` (environment `prd-approval`: one approval, after every staging smoke passed), the same into `prd` (`Production …`). Nothing of the web is built: the tag's commit artifacts are promoted — but the blueprint, which Amplify builds from the tag's commit in each stage, and each native app, built for `stg` and `prd` from that commit (see "Native apps") |
-| `nightly.yml` | 05:00 UTC, or by hand from the base branch | every project whether it changed or not: `Dependency Audit`, `Unit Tests · <project>`, `E2E Full · <app>` of every app with an E2E suite against `dev`, `Infra Drift · dev/stg` (deploy role), `Test Sweeper · dev/stg` (test role); `Nightly Result` posts to Discord when any failed |
+| `nightly.yml` | 05:00 UTC, or by hand from the base branch | every project whether it changed or not: `Dependency Audit`, `Unit Tests · <project>`, `E2E Tests · <app>` of the API and each site, every case on the local target, `E2E Full · <app>` of every app with an E2E suite against `dev`, `Infra Drift · dev/stg` (deploy role), `Test Sweeper · dev/stg/prd` (test role), `Nightly Result` |
 | `rollback.yml` | by hand, with a stage (a fixed choice) | `Resolve Artifact` (the deploy before the current one) → `Rollback · <piece>` for the API, each site, the workers (and the realtime authorizer, with `realtime`) and the blueprint, from that commit's artifacts (the blueprint: Amplify builds that commit) → `Record Deployment --rollback` |
 
 `Deploy · Database Migration` has one step per migration the API names in
@@ -287,8 +290,11 @@ refs of the workflows its role trusts: `dev` and `dev-tests` (the base
 branch), `stg` (the `v*` tags, and the base branch for the Nightly's Infra
 Drift and for Rollback), `stg-tests` (the `v*` tags, and the base branch for
 the Nightly), `prd` (the `v*` tags, and the base branch for Rollback),
-`prd-tests` (the `v*` tags) and `prd-approval` (the `v*` tags, and the
-release approvers as required reviewers). Rollback reaches `prd` without the
+`prd-tests` (the `v*` tags, and the base branch for the Nightly's Test
+Sweeper) and `prd-approval` (the `v*` tags, and the
+release approvers as required reviewers). The sweep of `prd` needs
+`@turystack/infra` 1.1: run `turystack-infra bootstrap` once after updating,
+or its job is refused the role. Rollback reaches `prd` without the
 approval, by design — but only `rollback.yml` read at the base branch: the
 `prd` role trusts no other workflow and no other branch.
 
@@ -300,7 +306,8 @@ The Test Sweeper posts `{}` as JSON to `/api/v1/test/sweeps` (the route
 validates a JSON body; a POST with none is refused with 400). `curl
 --fail-with-body` fails the job on any error status and prints the answer: a
 sweep that leaves anything behind answers 500 `testing.sweep_incomplete` with
-its report, which then reads in the job's log and fails the Nightly.
+its report, which then reads in the job's log, fails the Nightly and is
+kept as `test-sweep-<stage>` for the notice.
 
 An E2E job assumes the stage's test role, builds the packages its app imports (`pnpm --filter
 "./apps/<app>^..." run build` — a Release run has no Package Build to
@@ -339,9 +346,9 @@ it. Main alone deploys `dev`. With `stages: ['prd']`:
   `prd-approval`) opens it, then `Production …`. Without `prd` it ends at
   the last stage's smoke; with only `dev`, `release.yml` is not
   rendered (and `generate` deletes it).
-- **Nightly** runs E2E Full on `dev`, and Infra Drift and the Test Sweeper on
-  the declared stages but `prd`; without `dev`, `Nightly Result` only fails the run
-  (no Discord notice: `prd-tests` takes only `v*` tags).
+- **Nightly** runs every case on the local target whatever the stages, E2E
+  Full on `dev`, the Test Sweeper on every declared stage, and Infra Drift on
+  each but `prd`, whose deploy role trusts no schedule.
 - **Rollback** offers only the declared stages; the **Pull Request** has
   no Infra Preview without `dev`.
 
@@ -349,6 +356,49 @@ When any declared stage runs the API (or Postgres) on the host
 (`apiArchitecture` is `arm64`), the API's App Build runs on
 `ubuntu-24.04-arm`, so `turystack-infra image` builds the Graviton image
 natively.
+
+## Notices on Discord
+
+Every workflow ends in `Notify Discord`, which runs `turystack-pipeline
+notify`. Add the channel's webhook as the repository secret
+`DISCORD_WEBHOOK_URL` and choose the language:
+
+```ts
+definePipeline({
+  // …
+  notifications: { locale: 'pt-BR' }, // 'en' by default
+})
+```
+
+| Message | When |
+|---|---|
+| PR #42 failed | a job of a pull request failed: the jobs, the step each one stopped at, the author |
+| main is broken · main is back to normal | a push failed; the first that passes after it |
+| v1.2.0 is waiting for approval | every stage before `prd` passed (`Notify Approval`, beside `Promote`) |
+| v1.2.0 is in production | what was deployed and the commits since the version before |
+| v1.2.0 was not published · is only partly in production | what is in, what is not, the step that failed |
+| Production has a problem after v1.2.0 | only the smoke failed: its scenarios and the link to Rollback |
+| Production is back on v1.1.0 · The rollback of production failed | from which version to which, and who asked |
+| The nightly run failed | tests, drift or the dependency audit |
+| Test data was left in production | what the sweep could not remove, per stage |
+
+A pull request, a push or a night that passed posts nothing, and neither does
+a run somebody cancelled — but a Release or a Rollback, which may have
+stopped halfway.
+
+- **It never fails the run.** Without the secret the job says so and ends
+  well; so it does when Discord answers an error. The address is never in a
+  log.
+- **It needs no AWS.** The secret is GitHub's, so a notice leaves even when
+  what failed is the way into the account — or the lockfile: its install does
+  not insist on it.
+- **What somebody else wrote** — a pull request's title, a commit's message —
+  reaches the command as a variable, and Discord as plain words that mention
+  nobody.
+- A pull request from a fork, or by Dependabot, gets no secret and posts
+  nothing.
+
+Every text is in `src/notify/messages.ts`, one entry per kind and language.
 
 ## Native apps
 

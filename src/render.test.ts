@@ -216,6 +216,7 @@ describe('pull-request.yml', () => {
 			'App Build · customer',
 			'Infra Preview',
 			'Pull Request Result',
+			'Notify Discord',
 		])
 	})
 
@@ -619,6 +620,41 @@ describe('pull-request.yml', () => {
 		const result = workflow.jobs['pull-request-result']
 
 		expect(result?.if).toBe(`\${{ always() }}`)
-		expect(result?.needs).toHaveLength(jobs.length - 1)
+		expect(result?.needs).toHaveLength(jobs.length - 2)
+	})
+
+	it('posts to Discord only when a job of a pull request of this repository failed, and never fails the run', () => {
+		const notify = workflow.jobs['notify-discord'] as unknown as Record<
+			string,
+			unknown
+		> & {
+			needs: string[]
+			steps: {
+				env?: Record<string, string>
+				run?: string
+			}[]
+		}
+
+		expect(notify.if).toBe(
+			"${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && github.event.pull_request.head.repo.full_name == github.repository }}",
+		)
+		expect(notify['continue-on-error']).toBe(true)
+		expect(notify.needs).not.toContain('pull-request-result')
+
+		const post = notify.steps.at(-1)
+
+		// What somebody else wrote is a variable, never part of a script.
+		expect(notify.steps.map((step) => step.run ?? '').join()).not.toContain(
+			'${{',
+		)
+		expect(post?.env?.NOTICE_PULL_REQUEST_TITLE).toBe(
+			'${{ github.event.pull_request.title }}',
+		)
+		expect(post?.env?.DISCORD_WEBHOOK_URL).toBe(
+			'${{ secrets.DISCORD_WEBHOOK_URL }}',
+		)
+		expect(
+			Object.keys(JSON.parse(post?.env?.NOTICE_JOB_NAMES ?? '{}')),
+		).toEqual(notify.needs)
 	})
 })

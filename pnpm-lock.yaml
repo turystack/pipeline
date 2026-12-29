@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@turystack/infra':
-        specifier: ^1.0.0
-        version: 1.0.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
+        specifier: ^1.1.0
+        version: 1.1.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
     devDependencies:
       '@biomejs/biome':
         specifier: 2.5.4
@@ -452,8 +452,8 @@ packages:
   '@tokenizer/token@1.0.0':
     resolution: {integrity: sha512-Tjk9lFJpKHumVDx+AnOG4JZcdIiD2gbuJxDxaaS+5RJc3uM7vlxrH8UxTMehO1wg6JARkcohRqaECQ3vyw39gw==}
 
-  '@turystack/infra@1.0.0':
-    resolution: {integrity: sha512-O91XjIvx+XQ7o6xX8j+XGNb9YCxujtWtMrSyB44AqUS+NMoSLvHGuFA4eMOOouFkL38i4R3Nif/44LprqrB2Uw==}
+  '@turystack/infra@1.1.0':
+    resolution: {integrity: sha512-lZyj1n90SvNsb1b5rrtKrsfl8mBU/nUhmL3LEBbxmsqFVscaps5ZcK1KQusEOE1ozh8oCLAGOKayKfYHy2tTUA==}
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -1622,7 +1622,7 @@ snapshots:
 
   '@tokenizer/token@1.0.0': {}
 
-  '@turystack/infra@1.0.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
+  '@turystack/infra@1.1.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
     dependencies:
       '@pulumi/aws': 7.54.0(typescript@7.1.2)
       '@pulumi/pulumi': 3.274.1(typescript@7.1.2)

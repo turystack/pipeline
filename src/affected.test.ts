@@ -140,6 +140,38 @@ describe('affectedProjects', () => {
 		])
 	})
 
+	it('affects nothing when only a text at the root changed, and what else changed when one did too', async () => {
+		expect(
+			await affectedProjects(
+				root,
+				'origin/main',
+				runner(
+					[
+						'README.md',
+					],
+					[],
+				),
+			),
+		).toEqual([])
+		expect(
+			await affectedProjects(
+				root,
+				'origin/main',
+				runner(
+					[
+						'README.md',
+						'apps/api/README.md',
+					],
+					[
+						'apps/api',
+					],
+				),
+			),
+		).toEqual([
+			'apps/api',
+		])
+	})
+
 	it('affects nothing when nothing changed, and ignores what pnpm lists outside the projects', async () => {
 		expect(await affectedProjects(root, 'origin/main', runner([], []))).toEqual(
 			[],

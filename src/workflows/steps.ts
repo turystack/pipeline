@@ -116,6 +116,7 @@ export const TIMEOUT_MINUTES = 15
 export function job(fields: YamlMap): YamlMap {
 	return {
 		concurrency: fields.concurrency,
+		'continue-on-error': fields['continue-on-error'],
 		env: fields.env,
 		environment: fields.environment,
 		if: fields.if,

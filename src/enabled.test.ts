@@ -293,6 +293,7 @@ describe('a project with enabled: false', () => {
 			'main.yml › E2E Tests · console',
 			'main.yml › App Build · console',
 			'nightly.yml › Unit Tests · console',
+			'nightly.yml › E2E Tests · console',
 		])
 		expect(
 			jobsOf(rendered['main.yml'])['app-build-app-console']?.steps.at(-1)?.name,
@@ -490,6 +491,7 @@ describe('generate and check with projects off', () => {
 			'test:coverage': 'vitest run --coverage',
 			'test:e2e': 'vitest run',
 			'test:e2e:full': 'vitest run',
+			'test:e2e:smoke': 'vitest run',
 			'test:smoke': 'vitest run',
 		}
 

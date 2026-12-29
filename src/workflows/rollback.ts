@@ -1,6 +1,7 @@
 import { declaredStages } from '@turystack/infra'
 
 import { deployApiStep, pieces } from './deploy.js'
+import { NOTIFY_JOB, notifyJob } from './notify.js'
 import {
 	assumeRole,
 	GUARDED_DEPLOY_PERMISSIONS,
@@ -142,6 +143,18 @@ export function renderRollback(
 			...deploy.steps,
 		]
 	}
+
+	jobs[NOTIFY_JOB] = notifyJob({
+		declaration,
+		env: {
+			NOTICE_AUTHOR: '${{ github.actor }}',
+			STAGE,
+		},
+		event: 'rollback',
+		history: true,
+		if: 'always()',
+		jobs,
+	})
 
 	return spaced({
 		concurrency: {

@@ -8,6 +8,7 @@ import {
 import { deployJobs } from './deploy.js'
 import { COMMIT_SHA } from './main.js'
 import { nativeReleaseJob } from './native.js'
+import { NOTIFY_JOB, notifyApprovalJob, notifyJob } from './notify.js'
 import { GUARDED_DEPLOY_PERMISSIONS, job, refuseWhileRunning } from './steps.js'
 
 import {
@@ -123,6 +124,7 @@ export function renderRelease(
 	}
 
 	if (stages.includes('prd')) {
+		jobs['notify-approval'] = notifyApprovalJob(declaration, finished)
 		jobs.promote = job({
 			environment: APPROVAL_ENVIRONMENT,
 			name: STAGE_NAMES.promote,
@@ -170,6 +172,26 @@ export function renderRelease(
 	if (isWorkflowEnabled(declaration, 'rollback')) {
 		guardDeploys(jobs, stages)
 	}
+
+	const last = stages.at(-1) ?? 'prd'
+
+	jobs[NOTIFY_JOB] = notifyJob({
+		declaration,
+		env: {
+			NOTICE_AUTHOR: '${{ github.actor }}',
+			NOTICE_HAS_ROLLBACK: String(isWorkflowEnabled(declaration, 'rollback')),
+			STAGE: last,
+		},
+		event: 'release',
+		evidence: `e2e-smoke-${last}-*`,
+		history: true,
+		// Even when a person stopped it: part of the version may be in.
+		if: 'always()',
+		jobs,
+		without: [
+			'notify-approval',
+		],
+	})
 
 	return spaced({
 		concurrency: {

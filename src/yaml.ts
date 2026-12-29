@@ -33,6 +33,7 @@ const KEY_ORDER = [
 	'id',
 	'if',
 	'needs',
+	'continue-on-error',
 	'environment',
 	'runs-on',
 	'timeout-minutes',

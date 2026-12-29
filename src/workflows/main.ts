@@ -2,6 +2,7 @@ import { apiArchitecture, buildStage, isDeclaredStage } from '@turystack/infra'
 
 import { deployJobs, storeArtifactSteps } from './deploy.js'
 import { nativeAppBuildJob, nativeCheckJobs } from './native.js'
+import { NOTIFY_JOB, notifyJob } from './notify.js'
 import {
 	AFFECTED,
 	checkJobs,
@@ -142,6 +143,18 @@ export function renderMain(
 
 		Object.assign(jobs, deploy.jobs)
 	}
+
+	jobs[NOTIFY_JOB] = notifyJob({
+		declaration,
+		env: {
+			NOTICE_AUTHOR: '${{ github.actor }}',
+			NOTICE_COMMIT_MESSAGE: '${{ github.event.head_commit.message }}',
+		},
+		event: 'main',
+		// It passed: only then can the branch be back to normal.
+		if: '!cancelled()',
+		jobs,
+	})
 
 	return spaced({
 		// One deploy of dev at a time, and never cancelled halfway; without

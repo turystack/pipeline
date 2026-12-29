@@ -702,6 +702,45 @@ jobs:
       - name: Store Mobile Artifact
         run: pnpm exec turystack-infra mobile upload --stage stg --app customer-ios --platform ios --build ${{ github.run_number }} --from apps/customer-ios/release
 
+  notify-approval:
+    name: Notify Approval
+    permissions:
+      actions: read
+      contents: read
+    needs:
+      - staging-e2e-smoke-app-api
+      - staging-e2e-smoke-app-auth
+      - staging-e2e-smoke-app-backoffice
+      - staging-e2e-smoke-app-console
+      - staging-e2e-smoke-app-customer
+      - staging-app-build-app-customer-android
+      - staging-app-build-app-customer-ios
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_AUTHOR: ${{ github.actor }}
+        run: pnpm exec turystack-pipeline notify --event approval --locale en
+
   promote:
     name: Promote
     needs:
@@ -1423,3 +1462,79 @@ jobs:
         run: gem install fastlane --version 2.241.2 --no-document
       - name: Submit For App Review
         run: pnpm exec turystack-infra mobile publish --stage prd --app customer-ios --platform ios --identifier com.acme.customer --from apps/customer-ios/release
+
+  notify-discord:
+    name: Notify Discord
+    permissions:
+      actions: read
+      contents: read
+    if: ${{ always() }}
+    needs:
+      - staging-deploy-infra
+      - staging-deploy-database-migration
+      - staging-deploy-app-api
+      - staging-deploy-app-auth
+      - staging-deploy-app-backoffice
+      - staging-deploy-app-blueprint
+      - staging-deploy-app-console
+      - staging-deploy-app-customer
+      - staging-record-deployment
+      - staging-e2e-smoke-app-api
+      - staging-e2e-smoke-app-auth
+      - staging-e2e-smoke-app-backoffice
+      - staging-e2e-smoke-app-console
+      - staging-e2e-smoke-app-customer
+      - staging-app-build-app-customer-android
+      - staging-app-build-app-customer-ios
+      - promote
+      - production-deploy-infra
+      - production-deploy-database-migration
+      - production-deploy-app-api
+      - production-deploy-app-auth
+      - production-deploy-app-backoffice
+      - production-deploy-app-blueprint
+      - production-deploy-app-console
+      - production-deploy-app-customer
+      - production-record-deployment
+      - production-e2e-smoke-app-api
+      - production-e2e-smoke-app-auth
+      - production-e2e-smoke-app-backoffice
+      - production-e2e-smoke-app-console
+      - production-e2e-smoke-app-customer
+      - production-app-build-app-customer-android
+      - production-app-build-app-customer-ios
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
+      - name: Download Reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: notice-evidence
+          pattern: e2e-smoke-prd-*
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_JOB_NAMES: '{"staging-deploy-infra":"Staging Deploy · Infra","staging-deploy-database-migration":"Staging Deploy · Database Migration","staging-deploy-app-api":"Staging Deploy · api","staging-deploy-app-auth":"Staging Deploy · auth","staging-deploy-app-backoffice":"Staging Deploy · backoffice","staging-deploy-app-blueprint":"Staging Deploy · blueprint","staging-deploy-app-console":"Staging Deploy · console","staging-deploy-app-customer":"Staging Deploy · customer","staging-record-deployment":"Staging Record Deployment","staging-e2e-smoke-app-api":"Staging E2E Smoke · api","staging-e2e-smoke-app-auth":"Staging E2E Smoke · auth","staging-e2e-smoke-app-backoffice":"Staging E2E Smoke · backoffice","staging-e2e-smoke-app-console":"Staging E2E Smoke · console","staging-e2e-smoke-app-customer":"Staging E2E Smoke · customer","staging-app-build-app-customer-android":"Staging App Build · customer-android","staging-app-build-app-customer-ios":"Staging App Build · customer-ios","promote":"Promote","production-deploy-infra":"Production Deploy · Infra","production-deploy-database-migration":"Production Deploy · Database Migration","production-deploy-app-api":"Production Deploy · api","production-deploy-app-auth":"Production Deploy · auth","production-deploy-app-backoffice":"Production Deploy · backoffice","production-deploy-app-blueprint":"Production Deploy · blueprint","production-deploy-app-console":"Production Deploy · console","production-deploy-app-customer":"Production Deploy · customer","production-record-deployment":"Production Record Deployment","production-e2e-smoke-app-api":"Production E2E Smoke · api","production-e2e-smoke-app-auth":"Production E2E Smoke · auth","production-e2e-smoke-app-backoffice":"Production E2E Smoke · backoffice","production-e2e-smoke-app-console":"Production E2E Smoke · console","production-e2e-smoke-app-customer":"Production E2E Smoke · customer","production-app-build-app-customer-android":"Production App Build · customer-android","production-app-build-app-customer-ios":"Production App Build · customer-ios"}'
+          NOTICE_NEEDS: ${{ toJSON(needs) }}
+          NOTICE_AUTHOR: ${{ github.actor }}
+          NOTICE_HAS_ROLLBACK: 'true'
+          STAGE: prd
+        run: pnpm exec turystack-pipeline notify --event release --locale en

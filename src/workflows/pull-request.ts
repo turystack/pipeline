@@ -2,6 +2,7 @@ import { isDeclaredStage } from '@turystack/infra'
 
 import { E2E_RESULTS_DIRECTORY } from './deploy.js'
 import { nativeCheckJobs } from './native.js'
+import { ANY_FAILED, NOTIFY_JOB, notifyJob, SAME_REPOSITORY } from './notify.js'
 import {
 	ACTIONS,
 	assumeRole,
@@ -19,6 +20,7 @@ import {
 	isDomainTarget,
 	LOCAL_E2E_SCRIPT,
 	LOCAL_SERVICES_SCRIPT,
+	LOCAL_SMOKE_SCRIPT,
 	localE2eApps,
 	type PipelineDeclaration,
 	type PipelineServices,
@@ -340,6 +342,9 @@ export function unitTestsJob(
  */
 const LOCAL_AWS_E2E_TIMEOUT_MINUTES = 25
 
+/** How long the whole suite may run at night, on either set of services. */
+const NIGHTLY_E2E_TIMEOUT_MINUTES = 60
+
 /**
  * The containers of the E2E Tests: the declared services — or none when
  * Floci is declared. Then the repository's compose runs every local service
@@ -397,8 +402,10 @@ function siteSteps(declaration: PipelineDeclaration, app: PipelineTarget) {
 }
 
 /**
- * `E2E Tests · <app>`: an E2E suite on the local target, every case, before
- * anything deploys. For the API, the app is started inside the job by its
+ * `E2E Tests · <app>`: an E2E suite on the local target. `gated` — a pull
+ * request, a push to the base branch — it runs the critical cases (`smoke`) of
+ * an affected app before anything deploys; the Nightly runs every case of
+ * every app. For the API, the app is started inside the job by its
  * own global setup; for a site, its Playwright config starts the API's local
  * target the same way (`e2e:serve`) and previews every site it opens,
  * built in the job. Both run on the services the declaration names — Postgres
@@ -473,8 +480,10 @@ export function e2eTestsJob(
 					'package-build',
 				],
 		services: unlessEmpty(services),
-		...(onCompose && {
-			'timeout-minutes': LOCAL_AWS_E2E_TIMEOUT_MINUTES,
+		...((onCompose || !gated) && {
+			'timeout-minutes': gated
+				? LOCAL_AWS_E2E_TIMEOUT_MINUTES
+				: NIGHTLY_E2E_TIMEOUT_MINUTES,
 		}),
 		steps: [
 			...setupSteps(declaration),
@@ -498,7 +507,7 @@ export function e2eTestsJob(
 			...(site ? siteSteps(declaration, app) : []),
 			{
 				name: 'E2E Tests',
-				run: `pnpm --filter ./${app.directory} run ${LOCAL_E2E_SCRIPT}`,
+				run: `pnpm --filter ./${app.directory} run ${gated ? LOCAL_SMOKE_SCRIPT : LOCAL_E2E_SCRIPT}`,
 			},
 			...(onCompose
 				? [
@@ -675,6 +684,22 @@ export function renderPullRequest(
 		],
 		steps: [
 			verifyResults('this pull request'),
+		],
+	})
+
+	jobs[NOTIFY_JOB] = notifyJob({
+		declaration,
+		env: {
+			NOTICE_AUTHOR: '${{ github.event.pull_request.user.login }}',
+			NOTICE_PULL_REQUEST_NUMBER: '${{ github.event.pull_request.number }}',
+			NOTICE_PULL_REQUEST_TITLE: '${{ github.event.pull_request.title }}',
+		},
+		event: 'pull-request',
+		// A run a newer push replaced is cancelled, and says nothing.
+		if: `!cancelled() && ${ANY_FAILED} && ${SAME_REPOSITORY}`,
+		jobs,
+		without: [
+			'pull-request-result',
 		],
 	})
 

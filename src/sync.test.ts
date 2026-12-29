@@ -56,6 +56,7 @@ function appFolder(root: string, name: string, e2eScripts: boolean): void {
 				? {
 						'test:e2e': 'vitest run --config vitest.e2e.config.ts',
 						'test:e2e:full': 'vitest run --config vitest.e2e.full.config.ts',
+						'test:e2e:smoke': 'vitest run --config vitest.e2e.smoke.config.ts',
 						'test:smoke': 'vitest run --config vitest.smoke.config.ts',
 					}
 				: {},
@@ -278,9 +279,9 @@ describe('generate and check', () => {
 
 		expect(await check(root, declaration, ACME_INFRA)).toEqual([
 			"apps/api: declared with E2E tests, but its package.json has no test:smoke and no test:e2e:full script — E2E Smoke and E2E Full would fail; add them, or declare { name: 'api', e2eTests: false } while the app has no E2E suite",
-			'apps/api: an API with E2E tests, but its package.json has no test:e2e script — E2E Tests runs the suite on the API started in the job before anything deploys; add it',
+			'apps/api: an API with E2E tests, but its package.json has no test:e2e:smoke and no test:e2e script — E2E Tests runs the critical cases (test:e2e:smoke) before anything deploys and every case (test:e2e) at night, on the API started in the job; add it',
 			"apps/console: declared with E2E tests, but its package.json has no test:smoke and no test:e2e:full script — E2E Smoke and E2E Full would fail; add them, or declare { name: 'console', e2eTests: false } while the app has no E2E suite",
-			'apps/console: a site with E2E tests, but its package.json has no test:e2e script — E2E Tests runs the suite on the local target (the API started in the job, the sites previewed) before anything deploys; add it',
+			'apps/console: a site with E2E tests, but its package.json has no test:e2e:smoke and no test:e2e script — E2E Tests runs the critical cases (test:e2e:smoke) before anything deploys and every case (test:e2e) at night, on the local target (the API started in the job, the sites previewed); add it',
 			'apps/customer: has test:smoke and test:e2e:full, but pipeline/pipeline.ts declares e2eTests: false, so no stage runs them — remove e2eTests: false',
 		])
 	})
@@ -418,7 +419,7 @@ describe('generate and check', () => {
 		expect(await check(root, declaration, ACME_INFRA)).toEqual([])
 	})
 
-	it('holds an API to the local target too: E2E Tests needs test:e2e beside the stage scripts', async () => {
+	it('holds an API to the local target too: E2E Tests needs test:e2e:smoke and test:e2e beside the stage scripts', async () => {
 		const root = repository()
 
 		mkdirSync(join(root, 'apps', 'api'), {
@@ -437,7 +438,7 @@ describe('generate and check', () => {
 		await generate(root, ACME, ACME_INFRA)
 
 		expect(await check(root, ACME, ACME_INFRA)).toContain(
-			'apps/api: an API with E2E tests, but its package.json has no test:e2e script — E2E Tests runs the suite on the API started in the job before anything deploys; add it',
+			'apps/api: an API with E2E tests, but its package.json has no test:e2e:smoke and no test:e2e script — E2E Tests runs the critical cases (test:e2e:smoke) before anything deploys and every case (test:e2e) at night, on the API started in the job; add it',
 		)
 	})
 
@@ -554,7 +555,7 @@ describe('generate and check', () => {
 		])
 	})
 
-	it('holds a site to the local target too: its E2E Tests needs test:e2e beside the stage scripts', async () => {
+	it('holds a site to the local target too: its E2E Tests needs test:e2e:smoke and test:e2e beside the stage scripts', async () => {
 		const root = repository()
 
 		mkdirSync(join(root, 'apps', 'console'), {
@@ -573,7 +574,7 @@ describe('generate and check', () => {
 		await generate(root, ACME, ACME_INFRA)
 
 		expect(await check(root, ACME, ACME_INFRA)).toContain(
-			'apps/console: a site with E2E tests, but its package.json has no test:e2e script — E2E Tests runs the suite on the local target (the API started in the job, the sites previewed) before anything deploys; add it',
+			'apps/console: a site with E2E tests, but its package.json has no test:e2e:smoke and no test:e2e script — E2E Tests runs the critical cases (test:e2e:smoke) before anything deploys and every case (test:e2e) at night, on the local target (the API started in the job, the sites previewed); add it',
 		)
 	})
 

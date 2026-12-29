@@ -377,6 +377,296 @@ jobs:
           path: packages/web-ui/coverage
           retention-days: 7
 
+  e2e-tests-app-api:
+    name: E2E Tests · api
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/api run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-api
+          if-no-files-found: warn
+          path: apps/api/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-auth:
+    name: E2E Tests · auth
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/auth
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/auth run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-auth
+          if-no-files-found: warn
+          path: apps/auth/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-backoffice:
+    name: E2E Tests · backoffice
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/backoffice
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/backoffice run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-backoffice
+          if-no-files-found: warn
+          path: apps/backoffice/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-console:
+    name: E2E Tests · console
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/console
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/console run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-console
+          if-no-files-found: warn
+          path: apps/console/e2e-results
+          retention-days: 7
+
+  e2e-tests-app-customer:
+    name: E2E Tests · customer
+    needs:
+      - package-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: 'postgres:16-alpine'
+        env:
+          POSTGRES_DB: test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        options: '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'
+        ports:
+          - '5432:5432'
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test'
+      E2E_DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/app_api_e2e'
+      STAGE: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Package Build
+        uses: actions/download-artifact@v4
+        with:
+          name: package-build
+      - name: Prepare Environment
+        run: |-
+          cp .env.example .env
+          echo "ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "TEST_API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Build Sites
+        run: pnpm --filter ./apps/auth --filter ./apps/backoffice --filter ./apps/console --filter ./apps/customer run build
+      - name: Install Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/customer
+      - name: E2E Tests
+        run: 'pnpm --filter ./apps/customer run test:e2e'
+      - name: Upload E2E Report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tests-app-customer
+          if-no-files-found: warn
+          path: apps/customer/e2e-results
+          retention-days: 7
+
   unit-tests-app-customer-android:
     name: Unit Tests · customer-android
     needs:
@@ -773,7 +1063,16 @@ jobs:
       - name: Read Stage Environment
         run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY
       - name: Sweep Test Runs
-        run: 'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data ''{}'' "$API_URL/api/v1/test/sweeps"'
+        run: 'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data ''{}'' "$API_URL/api/v1/test/sweeps" | tee sweep.json'
+        shell: bash
+      - name: Upload Sweep Report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-sweep-dev
+          if-no-files-found: ignore
+          path: sweep.json
+          retention-days: 7
 
   test-sweeper-stg:
     name: Test Sweeper · stg
@@ -807,38 +1106,25 @@ jobs:
       - name: Read Stage Environment
         run: pnpm exec turystack-infra env --stage stg --keys API_URL,TEST_API_KEY
       - name: Sweep Test Runs
-        run: 'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data ''{}'' "$API_URL/api/v1/test/sweeps"'
+        run: 'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data ''{}'' "$API_URL/api/v1/test/sweeps" | tee sweep.json'
+        shell: bash
+      - name: Upload Sweep Report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-sweep-stg
+          if-no-files-found: ignore
+          path: sweep.json
+          retention-days: 7
 
-  nightly-result:
-    name: Nightly Result
+  test-sweeper-prd:
+    name: Test Sweeper · prd
     permissions:
       contents: read
       id-token: write
-    if: ${{ always() }}
     needs:
       - setup
-      - package-build
-      - dependency-audit
-      - unit-tests-app-api
-      - unit-tests-app-auth
-      - unit-tests-app-backoffice
-      - unit-tests-app-console
-      - unit-tests-app-customer
-      - unit-tests-domain-iam
-      - unit-tests-package-oauth-clients
-      - unit-tests-package-web-ui
-      - unit-tests-app-customer-android
-      - unit-tests-app-customer-ios
-      - e2e-full-app-api
-      - e2e-full-app-auth
-      - e2e-full-app-backoffice
-      - e2e-full-app-console
-      - e2e-full-app-customer
-      - infra-drift-dev
-      - infra-drift-stg
-      - test-sweeper-dev
-      - test-sweeper-stg
-    environment: dev-tests
+    environment: prd-tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -859,13 +1145,125 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v5
         with:
           aws-region: us-east-1
-          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
-      - name: Notify Discord
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        run: 'pnpm exec turystack-infra notify --stage dev --message "Nightly failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"'
+          role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-tests'
+      - name: Read Stage Environment
+        run: pnpm exec turystack-infra env --stage prd --keys API_URL,TEST_API_KEY
+      - name: Sweep Test Runs
+        run: 'curl --fail-with-body --silent --show-error --request POST --header "content-type: application/json" --header "x-api-key: $TEST_API_KEY" --data ''{}'' "$API_URL/api/v1/test/sweeps" | tee sweep.json'
+        shell: bash
+      - name: Upload Sweep Report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-sweep-prd
+          if-no-files-found: ignore
+          path: sweep.json
+          retention-days: 7
+
+  nightly-result:
+    name: Nightly Result
+    if: ${{ always() }}
+    needs:
+      - setup
+      - package-build
+      - dependency-audit
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+      - unit-tests-app-customer-android
+      - unit-tests-app-customer-ios
+      - e2e-full-app-api
+      - e2e-full-app-auth
+      - e2e-full-app-backoffice
+      - e2e-full-app-console
+      - e2e-full-app-customer
+      - infra-drift-dev
+      - infra-drift-stg
+      - test-sweeper-dev
+      - test-sweeper-stg
+      - test-sweeper-prd
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
       - name: Verify Results
         run: |-
           if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
             echo "::error::A job of the Nightly failed or was cancelled."
             exit 1
           fi
+
+  notify-discord:
+    name: Notify Discord
+    permissions:
+      actions: read
+      contents: read
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    needs:
+      - setup
+      - package-build
+      - dependency-audit
+      - unit-tests-app-api
+      - unit-tests-app-auth
+      - unit-tests-app-backoffice
+      - unit-tests-app-console
+      - unit-tests-app-customer
+      - unit-tests-domain-iam
+      - unit-tests-package-oauth-clients
+      - unit-tests-package-web-ui
+      - e2e-tests-app-api
+      - e2e-tests-app-auth
+      - e2e-tests-app-backoffice
+      - e2e-tests-app-console
+      - e2e-tests-app-customer
+      - unit-tests-app-customer-android
+      - unit-tests-app-customer-ios
+      - e2e-full-app-api
+      - e2e-full-app-auth
+      - e2e-full-app-backoffice
+      - e2e-full-app-console
+      - e2e-full-app-customer
+      - infra-drift-dev
+      - infra-drift-stg
+      - test-sweeper-dev
+      - test-sweeper-stg
+      - test-sweeper-prd
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - name: Install Node
+        uses: actions/setup-node@v5
+        with:
+          cache: pnpm
+          node-version: '24'
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
+      - name: Download Reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: notice-evidence
+          pattern: test-sweep-*
+      - name: Notify Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          NOTICE_JOB_NAMES: '{"setup":"Setup","package-build":"Package Build","dependency-audit":"Dependency Audit","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","unit-tests-app-customer-android":"Unit Tests · customer-android","unit-tests-app-customer-ios":"Unit Tests · customer-ios","e2e-full-app-api":"E2E Full · api","e2e-full-app-auth":"E2E Full · auth","e2e-full-app-backoffice":"E2E Full · backoffice","e2e-full-app-console":"E2E Full · console","e2e-full-app-customer":"E2E Full · customer","infra-drift-dev":"Infra Drift · dev","infra-drift-stg":"Infra Drift · stg","test-sweeper-dev":"Test Sweeper · dev","test-sweeper-stg":"Test Sweeper · stg","test-sweeper-prd":"Test Sweeper · prd"}'
+          NOTICE_NEEDS: ${{ toJSON(needs) }}
+        run: pnpm exec turystack-pipeline notify --event nightly --locale en

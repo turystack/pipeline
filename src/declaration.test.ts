@@ -10,6 +10,29 @@ import {
 } from './declaration.js'
 
 describe('declarationProblems', () => {
+	it('takes a language the notices exist in, and names the ones there are', () => {
+		const problems = (notifications: unknown) =>
+			declarationProblems({
+				...ACME,
+				notifications,
+			})
+
+		expect(
+			problems({
+				locale: 'pt-BR',
+			}),
+		).toEqual([])
+		expect(problems({})).toEqual([])
+		expect(
+			problems({
+				locale: 'pt',
+			}),
+		).toEqual([
+			'notifications: "pt" — expected { locale }, one of en, pt-BR',
+		])
+		expect(problems('pt-BR')).toHaveLength(1)
+	})
+
 	it('accepts what create writes', () => {
 		expect(declarationProblems(definePipeline(ACME))).toEqual([])
 	})

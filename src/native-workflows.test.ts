@@ -254,7 +254,11 @@ describe('pull-request.yml with native apps', () => {
 		}
 
 		for (const [id, job] of Object.entries(pullRequest.jobs)) {
-			if (id === 'pull-request-result' || id.includes('customer-')) {
+			if (
+				id === 'pull-request-result' ||
+				id === 'notify-discord' ||
+				id.includes('customer-')
+			) {
 				continue
 			}
 
@@ -375,7 +379,7 @@ describe('main.yml with native apps', () => {
 		expect(trusted).toContain('main')
 
 		for (const [id, job] of Object.entries(main.jobs)) {
-			if (id.includes('customer-')) {
+			if (id === 'notify-discord' || id.includes('customer-')) {
 				continue
 			}
 

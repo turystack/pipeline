@@ -36,6 +36,13 @@ export {
 	type WorkflowId,
 } from './names.js'
 export {
+	NOTICE_LOCALES,
+	NOTICE_TEXTS,
+	type NoticeKind,
+	type NoticeLocale,
+	type NoticeTexts,
+} from './notify/messages.js'
+export {
 	GENERATED_MARKER,
 	isGenerated,
 	renderWorkflows,
