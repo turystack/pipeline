@@ -1886,6 +1886,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1899,10 +1901,12 @@ jobs:
         run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
       - name: Notify Discord
         env:
+          DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
           DISCORD_WEBHOOK_PIPELINE: ${{ secrets.DISCORD_WEBHOOK_PIPELINE }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-app-workers":"Unit Tests · workers","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","app-build-app-workers":"App Build · workers","deploy-infra":"Deploy · Infra","deploy-database-migration":"Deploy · Database Migration","deploy-app-api":"Deploy · api","deploy-app-auth":"Deploy · auth","deploy-app-backoffice":"Deploy · backoffice","deploy-app-blueprint":"Deploy · blueprint","deploy-app-console":"Deploy · console","deploy-app-customer":"Deploy · customer","deploy-app-workers":"Deploy · workers","record-deployment":"Record Deployment","e2e-smoke-app-api":"E2E Smoke · api","e2e-smoke-app-auth":"E2E Smoke · auth","e2e-smoke-app-backoffice":"E2E Smoke · backoffice","e2e-smoke-app-console":"E2E Smoke · console","e2e-smoke-app-customer":"E2E Smoke · customer","e2e-smoke-app-workers":"E2E Smoke · workers"}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}
           NOTICE_AUTHOR: ${{ github.actor }}
           NOTICE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          NOTICE_HAS_RELEASE: 'true'
         run: pnpm exec turystack-pipeline notify --event main --locale en

@@ -14,6 +14,7 @@ import {
 	failedScenarios,
 	type Git,
 	outputOf,
+	sinceLastVersion,
 	sweepLeftovers,
 	versionOf,
 	wasBroken,
@@ -31,10 +32,8 @@ export const WEBHOOK_SECRETS: Record<NoticeChannel, string> = {
 
 /** The channels an event may post to: its job gets the address of no other. */
 export const EVENT_CHANNELS: Record<NoticeEvent, readonly NoticeChannel[]> = {
-	approval: [
-		'deploys',
-	],
 	main: [
+		'deploys',
 		'pipeline',
 	],
 	nightly: [
@@ -55,7 +54,6 @@ export const EVENT_CHANNELS: Record<NoticeEvent, readonly NoticeChannel[]> = {
 
 /** The events a notice job names on its command line. */
 export const NOTICE_EVENTS: readonly NoticeEvent[] = [
-	'approval',
 	'main',
 	'nightly',
 	'pull-request',
@@ -97,19 +95,29 @@ async function factsOf(options: NotifyOptions): Promise<RunFacts> {
 					title: environment.NOTICE_PULL_REQUEST_TITLE ?? '',
 				},
 			}
-		case 'main':
+		case 'main': {
+			const passed = !jobs.some(endedBadly)
+			const sha = environment.GITHUB_SHA ?? ''
+			const ready = passed && environment.NOTICE_HAS_RELEASE === 'true'
+
 			return {
 				...facts,
+				...(ready
+					? {
+							...(await sinceLastVersion(sha, root, git)),
+							releaseUrl: `${repository}/actions/workflows/${WORKFLOW_FILES.release}`,
+						}
+					: {}),
 				commit: [
-					environment.GITHUB_SHA?.slice(0, 7),
+					sha.slice(0, 7),
 					environment.NOTICE_COMMIT_MESSAGE?.split('\n')[0],
 				]
 					.filter(Boolean)
 					.join(' '),
 				wasBroken:
-					!jobs.some(endedBadly) &&
-					(await wasBroken(WORKFLOW_FILES.main, environment, fetch)),
+					passed && (await wasBroken(WORKFLOW_FILES.main, environment, fetch)),
 			}
+		}
 		case 'nightly':
 			return {
 				...facts,
@@ -136,8 +144,8 @@ async function factsOf(options: NotifyOptions): Promise<RunFacts> {
 				version: to && (await versionOf(to, root, git)),
 			}
 		}
-		default: {
-			const version = environment.GITHUB_REF_NAME ?? ''
+		case 'release': {
+			const version = environment.NOTICE_VERSION ?? ''
 
 			return {
 				...facts,

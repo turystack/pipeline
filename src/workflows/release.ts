@@ -1,15 +1,19 @@
-import {
-	APPROVAL_ENVIRONMENT,
-	declaredStages,
-	RELEASE_TAG_PATTERN,
-	type Stage,
-} from '@turystack/infra'
+import { declaredStages, type Stage } from '@turystack/infra'
 
 import { deployJobs } from './deploy.js'
-import { COMMIT_SHA } from './main.js'
 import { nativeReleaseJob } from './native.js'
-import { NOTIFY_JOB, notifyApprovalJob, notifyJob } from './notify.js'
-import { GUARDED_DEPLOY_PERMISSIONS, job, refuseWhileRunning } from './steps.js'
+import { NOTIFY_JOB, notifyJob } from './notify.js'
+import {
+	RELEASE_SHA,
+	RELEASE_VERSION,
+	RESOLVE_VERSION_JOB,
+	resolveVersionJob,
+} from './resolve-version.js'
+import {
+	ACTIONS,
+	GUARDED_DEPLOY_PERMISSIONS,
+	refuseWhileRunning,
+} from './steps.js'
 
 import {
 	isWorkflowEnabled,
@@ -17,7 +21,7 @@ import {
 	type PipelineDeclaration,
 } from '../declaration.js'
 import type { InfraDeclaration } from '../infra.js'
-import { STAGE_NAMES, stageTitle } from '../names.js'
+import { stageTitle } from '../names.js'
 import { spaced, type YamlMap } from '../yaml.js'
 
 /**
@@ -67,19 +71,56 @@ function guardDeploys(jobs: YamlMap, stages: readonly Stage[]): void {
 }
 
 /**
- * `.github/workflows/release.yml`: a `v*` tag on a commit of the base
- * branch. That commit's artifacts — built once by Main — go through every
- * declared stage between `dev` and `prd`, one after the other and each with
- * its smoke: the project's own in the order it wrote them, then `stg`. A
- * person approves (`Promote`), and the same artifacts go to `prd` with its
- * smoke. Nothing of the web is compiled. A native app is the exception: its
- * binary carries the stage's config, so the tag's commit is built for `stg`
- * beside the staging deploy (stored, and `Promote` waits for it) and for
- * `prd` after the approval, which goes to the stores' review.
+ * Every job after Resolve Version works on the commit it found, never on the
+ * run's own, which is the base branch's: each waits for it by name — GitHub
+ * gives a job the outputs of what it needs directly, and of nothing else —
+ * and checks that commit out.
+ */
+function onResolvedVersion(jobs: YamlMap): void {
+	for (const [id, entry] of Object.entries(jobs)) {
+		if (id === RESOLVE_VERSION_JOB) {
+			continue
+		}
+
+		const released = entry as {
+			needs?: string[]
+			steps: YamlMap[]
+		}
+
+		released.needs = [
+			...new Set([
+				RESOLVE_VERSION_JOB,
+				...(released.needs ?? []),
+			]),
+		]
+		released.steps = released.steps.map((step) =>
+			step.uses === ACTIONS.checkout
+				? {
+						...step,
+						with: {
+							...(step.with as YamlMap | undefined),
+							ref: RELEASE_SHA,
+						},
+					}
+				: step,
+		)
+	}
+}
+
+/**
+ * `.github/workflows/release.yml`: by hand, with a version. `Resolve
+ * Version` turns it into a commit Main passed on, and tags it when the
+ * version is new. That commit's artifacts — built once by Main — go through
+ * every declared stage between `dev` and `prd`, one after the other and each
+ * with its smoke: the project's own in the order it wrote them, then `stg`.
+ * With every smoke passed they go to `prd`: whoever pressed the button
+ * decided it, and nothing else is asked. Nothing of the web is compiled. A
+ * native app is the exception: its binary carries the stage's config, so the
+ * version's commit is built for `stg` beside the staging deploy (stored, and
+ * production waits for it) and for `prd`, which goes to the stores' review.
  *
- * Only the declared stages: with `prd` alone the approval opens the
- * Release; without `prd` it ends at the last stage's smoke. With only `dev`,
- * no Release is rendered (`renderWorkflows`).
+ * Only the declared stages: without `prd` it ends at the last stage's
+ * smoke. With only `dev`, no Release is rendered (`renderWorkflows`).
  */
 export function renderRelease(
 	declaration: PipelineDeclaration,
@@ -88,9 +129,11 @@ export function renderRelease(
 	const stages = declaredStages(infra)
 	const before = stages.filter((stage) => stage !== 'dev' && stage !== 'prd')
 	// A native binary carries its stage's config: each stage builds its own
-	// from the tag's commit, the staging one beside the staging deploy.
+	// from the version's commit, the staging one beside the staging deploy.
 	const native = nativeApps(declaration)
-	const jobs: YamlMap = spaced({})
+	const jobs: YamlMap = spaced({
+		[RESOLVE_VERSION_JOB]: resolveVersionJob(declaration),
+	})
 	let finished: string[] = []
 
 	for (const stage of before) {
@@ -100,7 +143,7 @@ export function renderRelease(
 			infra,
 			needs: finished,
 			prefix: `${stageTitle(stage)} `,
-			sha: COMMIT_SHA,
+			sha: RELEASE_SHA,
 			stage,
 		})
 
@@ -124,31 +167,13 @@ export function renderRelease(
 	}
 
 	if (stages.includes('prd')) {
-		jobs['notify-approval'] = notifyApprovalJob(declaration, finished)
-		jobs.promote = job({
-			environment: APPROVAL_ENVIRONMENT,
-			name: STAGE_NAMES.promote,
-			needs: finished,
-			steps: [
-				{
-					name: 'Approve Promotion',
-					run:
-						before.length > 0
-							? `echo "\${{ github.ref_name }} (${COMMIT_SHA}) passed ${before.map(stageTitle).join(', ')}: promoted to ${stageTitle('prd')}."`
-							: `echo "\${{ github.ref_name }} (${COMMIT_SHA}): approved for ${stageTitle('prd')}."`,
-				},
-			],
-		})
-
 		const production = deployJobs({
 			declaration,
 			idPrefix: 'production-',
 			infra,
-			needs: [
-				'promote',
-			],
+			needs: finished,
 			prefix: `${stageTitle('prd')} `,
-			sha: COMMIT_SHA,
+			sha: RELEASE_SHA,
 			stage: 'prd',
 		})
 
@@ -159,9 +184,7 @@ export function renderRelease(
 				app,
 				declaration,
 				infra,
-				needs: [
-					'promote',
-				],
+				needs: finished,
 				prefix: `${stageTitle('prd')} `,
 				stage: 'prd',
 			})
@@ -180,18 +203,19 @@ export function renderRelease(
 		env: {
 			NOTICE_AUTHOR: '${{ github.actor }}',
 			NOTICE_HAS_ROLLBACK: String(isWorkflowEnabled(declaration, 'rollback')),
+			NOTICE_VERSION: RELEASE_VERSION,
 			STAGE: last,
 		},
 		event: 'release',
 		evidence: `e2e-smoke-${last}-*`,
 		history: true,
-		// Even when a person stopped it: part of the version may be in.
-		if: 'always()',
+		// Even when a person stopped it: part of the version may be in. A
+		// version refused is told to who typed it, in the run, and to no channel.
+		if: `always() && needs.${RESOLVE_VERSION_JOB}.result == 'success'`,
 		jobs,
-		without: [
-			'notify-approval',
-		],
 	})
+
+	onResolvedVersion(jobs)
 
 	return spaced({
 		concurrency: {
@@ -201,14 +225,20 @@ export function renderRelease(
 		jobs,
 		name: 'Release',
 		on: {
-			push: {
-				tags: [
-					RELEASE_TAG_PATTERN,
-				],
+			workflow_dispatch: {
+				inputs: {
+					version: {
+						description:
+							'The version to publish, like v1.4.0: a new one, or one that exists',
+						required: true,
+						type: 'string',
+					},
+				},
 			},
 		},
 		permissions: {
 			contents: 'read',
 		},
+		'run-name': 'Release ${{ inputs.version }}',
 	})
 }

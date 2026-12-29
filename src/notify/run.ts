@@ -391,6 +391,41 @@ export async function versionOf(
 	return tags.split('\n')[0] || sha.slice(0, 7)
 }
 
+/** The last version up to a commit, itself included. */
+function lastVersion(ref: string, root: string, git: Git): Promise<string> {
+	return git(
+		[
+			'describe',
+			'--tags',
+			'--abbrev=0',
+			'--match',
+			'v*',
+			ref,
+		],
+		root,
+	)
+}
+
+/** The subjects of the commits between two refs, newest first. */
+async function subjectsOf(
+	from: string,
+	to: string,
+	root: string,
+	git: Git,
+): Promise<string[]> {
+	const subjects = await git(
+		[
+			'log',
+			'--no-merges',
+			'--format=%s',
+			`${from}..${to}`,
+		],
+		root,
+	)
+
+	return subjects.split('\n').filter(Boolean)
+}
+
 /** The subjects of the commits a version adds to the one before it, newest first. */
 export async function commitsOf(
 	version: string,
@@ -398,30 +433,32 @@ export async function commitsOf(
 	git: Git = runGit,
 ): Promise<string[]> {
 	try {
-		const before = await git(
-			[
-				'describe',
-				'--tags',
-				'--abbrev=0',
-				'--match',
-				'v*',
-				`${version}^`,
-			],
-			root,
-		)
-		const subjects = await git(
-			[
-				'log',
-				'--no-merges',
-				'--format=%s',
-				`${before}..${version}`,
-			],
-			root,
-		)
+		const before = await lastVersion(`${version}^`, root, git)
 
-		return subjects.split('\n').filter(Boolean)
+		return await subjectsOf(before, version, root, git)
 	} catch {
 		// The first version has none before it.
 		return []
+	}
+}
+
+/** The last version published, and what a commit adds to it; nothing before the first. */
+export async function sinceLastVersion(
+	sha: string,
+	root: string,
+	git: Git = runGit,
+): Promise<{
+	commits?: string[]
+	latest?: string
+}> {
+	try {
+		const latest = await lastVersion(sha, root, git)
+
+		return {
+			commits: await subjectsOf(latest, sha, root, git),
+			latest,
+		}
+	} catch {
+		return {}
 	}
 }

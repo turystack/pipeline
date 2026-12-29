@@ -130,7 +130,6 @@ describe('noticesOf', () => {
 
 	const production = (result = 'success') => [
 		job('Staging Deploy · api'),
-		job('Promote'),
 		job('Production Deploy · Database Migration'),
 		job('Production Deploy · api'),
 		job('Production Deploy · console', result, 'Deploy Site'),
@@ -149,21 +148,29 @@ describe('noticesOf', () => {
 		version: 'v1.2.0',
 	}
 
-	it('asks for the approval, with what the version brings', () => {
-		const [notice] = say('approval', {
+	it('tells that main can be released, with what a version would bring and where the button is', () => {
+		const [notice] = say('main', {
+			commit: 'abc1234 Corrige o frete',
 			commits: [
 				'feat: cupom',
 			],
-			version: 'v1.2.0',
+			jobs: [
+				job('Deploy · api'),
+			],
+			latest: 'v1.2.0',
+			releaseUrl: 'https://github.com/acme/shop/actions/workflows/release.yml',
 		})
 
 		expect(notice?.tone).toBe('waiting')
 		expect(read(notice)).toEqual([
-			'v1.2.0 espera aprovação',
-			'Passou em todas as etapas antes da produção. Abra a rodada para aprovar ou recusar.',
+			'A main está pronta para produção',
+			'Passou em tudo. Para publicar, abra Run workflow e digite a próxima versão.',
+			'Commit: abc1234 Corrige o frete',
+			'Última versão: v1.2.0',
 			'Desde a versão anterior: • feat: cupom',
-			'Tag criada por: ana',
+			'Autor: ana',
 			'[Abrir a rodada]',
+			'[Publicar em produção]',
 		])
 	})
 
@@ -182,7 +189,7 @@ describe('noticesOf', () => {
 			'v1.2.0 está em produção',
 			'Publicado: • Deploy · Database Migration\n• Deploy · api\n• Deploy · console',
 			'Desde a versão anterior: • feat: cupom\n• fix: frete',
-			'Tag criada por: ana',
+			'Pedido por: ana',
 			'[Abrir a rodada]',
 		])
 	})
@@ -200,7 +207,7 @@ describe('noticesOf', () => {
 			'Falhou: • Production Deploy · console → Deploy Site',
 			'Já entrou: • Deploy · Database Migration\n• Deploy · api',
 			'Não entrou: • Deploy · console',
-			'Tag criada por: ana',
+			'Pedido por: ana',
 			'[Abrir a rodada]',
 			'[Voltar para a versão anterior]',
 		])
@@ -213,7 +220,6 @@ describe('noticesOf', () => {
 					...release,
 					jobs: [
 						job('Staging E2E Smoke · api', 'failure', 'E2E Smoke'),
-						job('Promote', 'skipped'),
 						job('Production Deploy · api', 'skipped'),
 					],
 				})[0],
@@ -223,7 +229,7 @@ describe('noticesOf', () => {
 			'Falhou: • Staging E2E Smoke · api → E2E Smoke',
 			'Já entrou: Nada',
 			'Não entrou: • Deploy · api',
-			'Tag criada por: ana',
+			'Pedido por: ana',
 			'[Abrir a rodada]',
 		])
 	})
@@ -248,7 +254,7 @@ describe('noticesOf', () => {
 			'Produção com problema depois da v1.2.0',
 			'Cenários que falharam: • signs the owner in',
 			'Falhou: • Production E2E Smoke · api → E2E Smoke',
-			'Tag criada por: ana',
+			'Pedido por: ana',
 			'[Abrir a rodada]',
 			'[Voltar para a versão anterior]',
 		])
@@ -352,11 +358,9 @@ describe('noticesOf', () => {
 describe('the channels', () => {
 	it('get only what the job of the event has the address of', () => {
 		const kinds: Record<NoticeEvent, readonly NoticeKind[]> = {
-			approval: [
-				'approvalPending',
-			],
 			main: [
 				'mainFailed',
+				'mainReady',
 				'mainRecovered',
 			],
 			nightly: [

@@ -19,6 +19,7 @@ import {
 
 import {
 	appBuildProjects,
+	isWorkflowEnabled,
 	nativeApps,
 	type PipelineDeclaration,
 } from '../declaration.js'
@@ -144,14 +145,20 @@ export function renderMain(
 		Object.assign(jobs, deploy.jobs)
 	}
 
+	const hasRelease =
+		isDeclaredStage(infra, 'prd') && isWorkflowEnabled(declaration, 'release')
+
 	jobs[NOTIFY_JOB] = notifyJob({
 		declaration,
 		env: {
 			NOTICE_AUTHOR: '${{ github.actor }}',
 			NOTICE_COMMIT_MESSAGE: '${{ github.event.head_commit.message }}',
+			NOTICE_HAS_RELEASE: String(hasRelease),
 		},
 		event: 'main',
-		// It passed: only then can the branch be back to normal.
+		// The commits since the last version, when one can be released.
+		history: hasRelease,
+		// It passed: only then can the branch be back to normal, or released.
 		if: '!cancelled()',
 		jobs,
 	})

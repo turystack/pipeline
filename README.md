@@ -250,9 +250,26 @@ stage passes `--stage`.
 |---|---|---|
 | `pull-request.yml` | a pull request | the table above · `Infra Preview` (comments `turystack-infra preview` and `nestjs-events diff` on the pull request; the only job with `pull-requests: write`; skipped for forks) |
 | `main.yml` | a push to the base branch | the checks of the affected projects · `App Build · <app>` for **every** deployable app, storing its artifact under the commit's sha, once (the API's image in ECR, immutable tags, and with `runtime: 'serverless'` in any stage its functions, cut by `nestjs-serverless build`; the rest in the artifacts bucket, written with `If-None-Match` — a second build of the commit fails instead of replacing it; the blueprint's build only proves it builds, with no role) · `Deploy · Infra` → `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) → `Deploy · <workers>` (with `realtime`, then the authorizer: `deploy-realtime` from the same workers artifact — until it runs every connect is refused) ∥ `Deploy · <site>` ∥ `Deploy · <blueprint>` (Amplify builds the run's commit; the job waits up to 50 minutes) → `Record Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite, side by side (in `dev-tests`, under the test role), all in `dev` |
-| `release.yml` | a `v*` tag | the same deploy into each stage of the project's own (`Qa …`), one after the other, then into `stg` (`Staging …`), `Promote` (environment `prd-approval`: one approval, after every staging smoke passed), the same into `prd` (`Production …`). Nothing of the web is built: the tag's commit artifacts are promoted — but the blueprint, which Amplify builds from the tag's commit in each stage, and each native app, built for `stg` and `prd` from that commit (see "Native apps") |
+| `release.yml` | by hand, with a version (see "A Release") | `Resolve Version` · the same deploy into each stage of the project's own (`Qa …`), one after the other, then into `stg` (`Staging …`), and, once every staging smoke passed, into `prd` (`Production …`). Nothing of the web is built: the artifacts of the version's commit are promoted — but the blueprint, which Amplify builds from that commit in each stage, and each native app, built for `stg` and `prd` from that commit (see "Native apps") |
 | `nightly.yml` | 05:00 UTC, or by hand from the base branch | every project whether it changed or not: `Dependency Audit`, `Unit Tests · <project>`, `E2E Tests · <app>` of the API and each site, every case on the local target, `E2E Full · <app>` of every app with an E2E suite against `dev`, `Infra Drift · dev/stg` (deploy role), `Test Sweeper · dev/stg/prd` (test role), `Nightly Result` |
 | `rollback.yml` | by hand, with a stage (a fixed choice) | `Resolve Artifact` (the deploy before the current one) → `Rollback · <piece>` for the API, each site, the workers (and the realtime authorizer, with `realtime`) and the blueprint, from that commit's artifacts (the blueprint: Amplify builds that commit) → `Record Deployment --rollback` |
+
+### A Release
+
+**Run workflow** on `release.yml`, from the base branch, with the version
+(`v1.4.0`, or `v1.4.0-rc.1`). That click is the decision: nothing asks again
+before `prd`, and whoever may write to the repository may press it.
+
+`Resolve Version` runs first, with no AWS role, and every other job checks out
+and deploys the commit it answers, never the one the run started on:
+
+- a new version is the base branch's commit of the click, tagged by the job;
+- a version that exists is its tag's commit, which must be on the base branch;
+- either way Main must have passed on that commit.
+
+Any other branch, text that is not a version, or a commit Main has not passed
+on ends the run there, with what to do; no tag is left behind and no notice
+is sent.
 
 `Deploy · Database Migration` has one step per migration the API names in
 `infra/infra.ts`, **Migrate Postgres** then **Migrate DynamoDB**, so a failure
@@ -265,7 +282,7 @@ Main), the Release `release`. The Release and a Rollback are kept apart by
 a guard, not a shared group: in one group GitHub keeps a single pending run
 and cancels the pending one before it ("Control the concurrency of workflows
 and jobs"), so a Rollback queued behind a Release could be dropped by the
-next tag, and would wait for the Release's smoke during an incident.
+next one, and would wait for the Release's smoke during an incident.
 
 So every job that deploys starts with `refuseWhileRunning` (and reads
 Actions, `actions: read`) — every one, because re-running a failed job
@@ -274,8 +291,7 @@ workflows and jobs"):
 
 - a Rollback job fails, with a message, while a Release is queued,
   requested, pending or in progress (`gh run list --workflow release.yml
-  --status …`): cancel the Release, then run the Rollback again. A Release
-  waiting for its approval does not hold a Rollback back;
+  --status …`): cancel the Release, then run the Rollback again;
 - a Release job that deploys a stage fails while a Rollback is
   queued, requested, pending, waiting or in progress: let it finish, then
   re-run the failed jobs.
@@ -285,18 +301,11 @@ it; Pulumi's stack lock still fails a second `up` ("the stack is currently
 locked"), not a second `deploy-api`.
 
 The GitHub environments, which `turystack-infra bootstrap` creates and
-converges (`@turystack/infra`, "The repository's side"), each limited to the
-refs of the workflows its role trusts: `dev` and `dev-tests` (the base
-branch), `stg` (the `v*` tags, and the base branch for the Nightly's Infra
-Drift and for Rollback), `stg-tests` (the `v*` tags, and the base branch for
-the Nightly), `prd` (the `v*` tags, and the base branch for Rollback),
-`prd-tests` (the `v*` tags, and the base branch for the Nightly's Test
-Sweeper) and `prd-approval` (the `v*` tags, and the
-release approvers as required reviewers). The sweep of `prd` needs
-`@turystack/infra` 1.1: run `turystack-infra bootstrap` once after updating,
-or its job is refused the role. Rollback reaches `prd` without the
-approval, by design — but only `rollback.yml` read at the base branch: the
-`prd` role trusts no other workflow and no other branch.
+converges (`@turystack/infra`, "The repository's side"), are `<stage>` and
+`<stage>-tests` of each declared stage, limited to the base branch. The `prd`
+role trusts `release.yml` and `rollback.yml` read there, and no other workflow
+or branch. The roles are `@turystack/infra` 2's: run `turystack-infra
+bootstrap` after updating it, or a Release is refused them.
 
 `infra/infra.ts` names the same base branch (`baseBranch`, `main` by
 default): `check` fails when the two differ, since the roles trust the
@@ -342,8 +351,8 @@ it. Main alone deploys `dev`. With `stages: ['prd']`:
   artifacts under the `prd` deploy role (environment `prd`, the build stage
   of `@turystack/infra`); no job deploys and its concurrency group is
   `main`. A native app's `dev` release is not built.
-- **Release** has no `Staging …` job: `Promote` (environment
-  `prd-approval`) opens it, then `Production …`. Without `prd` it ends at
+- **Release** has no `Staging …` job: `Resolve
+  Version`, then `Production …`. Without `prd` it ends at
   the last stage's smoke; with only `dev`, `release.yml` is not
   rendered (and `generate` deletes it).
 - **Nightly** runs every case on the local target whatever the stages, E2E
@@ -365,7 +374,7 @@ notify`. Each channel has its own webhook, a repository secret:
 | Channel | Secret | What it gets |
 |---|---|---|
 | `#production` | `DISCORD_WEBHOOK_PRODUCTION` | a smoke that failed after the deploy; a version or a rollback that failed |
-| `#deploys` | `DISCORD_WEBHOOK_DEPLOYS` | a version waiting for approval, a published version, a rollback done |
+| `#deploys` | `DISCORD_WEBHOOK_DEPLOYS` | `main` ready for production, a published version, a rollback done |
 | `#pipeline` | `DISCORD_WEBHOOK_PIPELINE` | a pull request that failed, `main` broken or back, the night, test data left behind |
 
 A job gets the address of its own channels only.
@@ -390,7 +399,7 @@ definePipeline({
 |---|---|
 | PR #42 failed | a job of a pull request failed: the jobs, the step each one stopped at, the author |
 | main is broken · main is back to normal | a push failed; the first that passes after it |
-| v1.2.0 is waiting for approval | every stage before `prd` passed (`Notify Approval`, beside `Promote`) |
+| main is ready for production | a push that passed, with `prd` declared and `release.yml` on: the latest version, the commits since it and the link to Run workflow |
 | v1.2.0 is in production | what was deployed and the commits since the version before |
 | v1.2.0 was not published · is only partly in production | what is in, what is not, the step that failed |
 | Production has a problem after v1.2.0 | only the smoke failed: its scenarios and the link to Rollback |
@@ -398,8 +407,8 @@ definePipeline({
 | The nightly run failed | tests, drift or the dependency audit |
 | Test data was left in production | what the sweep could not remove, per stage |
 
-A pull request, a push or a night that passed posts nothing, and neither does
-a run somebody cancelled — but a Release or a Rollback, which may have
+A pull request or a night that passed posts nothing, and neither does a run
+somebody cancelled — but a Release or a Rollback, which may have
 stopped halfway.
 
 - **It never fails the run.** Without a channel's secret the job says so,
@@ -435,7 +444,7 @@ waits for one.
 A native binary carries its stage's config, so — unlike the web, the API
 and the workers, built once and promoted — it is built once per stage from
 the same commit: Main builds `dev`, the Release builds `stg` and `prd` from
-the tag's commit. Each stage's build gets its own identifier
+the version's commit. Each stage's build gets its own identifier
 (`<identifier>.dev`, `<identifier>.stg`, `<identifier>`), so the three
 install side by side and each store record takes one stage's builds.
 
@@ -444,8 +453,8 @@ install side by side and each store record takes one stage's builds.
 | Static Checks · `<app>` | Pull Request, Main | Contract Sync — `molda generate` in the app, failing on any diff of its folder (the generated client is committed) — then the app's `lint` script |
 | Unit Tests · `<app>` | Pull Request, Main, Nightly (every app) | the app's `test` script; none when declared `unitTests: false` |
 | App Build · `<app>` | Main | the `dev` release (below), sent to TestFlight (`Upload To TestFlight`) or the Play internal track (`Upload To Play Internal Track`) |
-| Staging App Build · `<app>` | Release | the `stg` release, beside the staging deploy; stored, not published; `Promote` waits for it |
-| Production App Build · `<app>` | Release | after `Promote`, the `prd` release, sent to App Store review (`Submit For App Review`) or a draft on the Play production track (`Upload To Play Production Draft`) |
+| Staging App Build · `<app>` | Release | the `stg` release, beside the staging deploy; stored, not published; `prd` waits for it |
+| Production App Build · `<app>` | Release | once staging passed, the `prd` release, sent to App Store review (`Submit For App Review`) or a draft on the Play production track (`Upload To Play Production Draft`) |
 
 A release job, under its stage's deploy role and environment: reads the
 stage's `API_URL` from SSM (`turystack-infra env`), installs the stage's
@@ -488,7 +497,7 @@ E2E suite yet (`e2eTests: true` is refused) and no entry in
 The Rollback does nothing for a native app: a store build cannot be taken
 back — App Store Connect and Play accept only a higher build number, and
 what users installed stays installed — so the fix of a native release is
-a new tag. `turystack create` generates no native app yet; the jobs appear
+a new version. `turystack create` generates no native app yet; the jobs appear
 once `pipeline/pipeline.ts` declares one.
 
 Not exercised for real yet: no workflow has run on GitHub and no stage has

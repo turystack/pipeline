@@ -248,9 +248,11 @@ describe('notify', () => {
 		expect(
 			await run('main', {
 				...environment({}),
+				DISCORD_WEBHOOK_DEPLOYS: '',
 				DISCORD_WEBHOOK_PIPELINE: '',
 			}),
 		).toEqual([
+			'DISCORD_WEBHOOK_DEPLOYS is not a secret of this repository: nothing was sent to #deploys',
 			'DISCORD_WEBHOOK_PIPELINE is not a secret of this repository: nothing was sent to #pipeline',
 		])
 		expect(posted).toEqual([])
@@ -258,7 +260,7 @@ describe('notify', () => {
 
 	it('posts each notice to its own channel, and says which one has no secret', async () => {
 		const version = {
-			GITHUB_REF_NAME: 'v1.2.0',
+			NOTICE_VERSION: 'v1.2.0',
 		}
 		const smoke = (result: string) =>
 			environment(
@@ -488,8 +490,8 @@ describe('notify', () => {
 					],
 				},
 				{
-					GITHUB_REF_NAME: 'v1.2.0',
 					NOTICE_HAS_ROLLBACK: 'true',
+					NOTICE_VERSION: 'v1.2.0',
 					STAGE: 'prd',
 				},
 			),
@@ -613,27 +615,81 @@ describe('notify', () => {
 			commit('fix: freight')
 			git('tag', 'v1.1.0')
 
-			const approval = (version: string) =>
+			const release = (version: string) =>
 				run(
-					'approval',
+					'release',
 					environment(
-						{},
 						{
-							GITHUB_REF_NAME: version,
+							deploy: [
+								'Production Deploy · api',
+								'success',
+							],
+						},
+						{
+							NOTICE_VERSION: version,
 						},
 					),
 				)
 
-			expect(await approval('v1.1.0')).toEqual([
-				'sent to #deploys: v1.1.0 is waiting for approval',
+			expect(await release('v1.1.0')).toEqual([
+				'sent to #deploys: v1.1.0 is in production',
 			])
 			expect(field('Since the previous version')).toBe(
 				'• fix: freight\n• feat: coupon',
 			)
 
 			posted = []
-			await approval('v1.0.0')
+			await release('v1.0.0')
 			expect(field('Since the previous version')).toBeUndefined()
+		})
+
+		it('tells a main that passed is ready, with the last version and what came after it', async () => {
+			git('init', '--quiet')
+
+			const ready = (sha: string, more: Record<string, string> = {}) =>
+				run(
+					'main',
+					environment(
+						{
+							deploy: [
+								'Deploy · api',
+								'success',
+							],
+						},
+						{
+							GITHUB_SHA: sha,
+							NOTICE_COMMIT_MESSAGE: 'fix: freight',
+							NOTICE_HAS_RELEASE: 'true',
+							...more,
+						},
+					),
+				)
+
+			expect(await ready(commit('feat: start'))).toEqual([
+				'sent to #deploys: main is ready for production',
+			])
+			expect(field('Latest version')).toBeUndefined()
+
+			posted = []
+			git('tag', 'v1.0.0')
+
+			const now = commit('fix: freight')
+
+			await ready(now)
+			expect(field('Commit')).toBe(`${now.slice(0, 7)} fix: freight`)
+			expect(field('Latest version')).toBe('v1.0.0')
+			expect(field('Since the previous version')).toBe('• fix: freight')
+			expect(embeds()[0]?.description).toContain(
+				'https://github.com/acme/shop/actions/workflows/release.yml',
+			)
+			// A project with no Release to run has nothing to press.
+			expect(
+				await ready(now, {
+					NOTICE_HAS_RELEASE: 'false',
+				}),
+			).toEqual([
+				'nothing to tell',
+			])
 		})
 
 		it('names a rollback by the versions of its commits, or their short sha', async () => {

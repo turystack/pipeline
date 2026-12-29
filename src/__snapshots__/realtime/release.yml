@@ -5,10 +5,15 @@
 
 name: Release
 
+run-name: Release ${{ inputs.version }}
+
 on:
-  push:
-    tags:
-      - v*
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version to publish, like v1.4.0: a new one, or one that exists'
+        required: true
+        type: string
 
 concurrency:
   group: release
@@ -18,13 +23,69 @@ permissions:
   contents: read
 
 jobs:
+  resolve-version:
+    name: Resolve Version
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve Version
+        id: version
+        env:
+          BASE_BRANCH: main
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |-
+          refuse() { echo "::error::$1"; exit 1; }
+          if [ "$GITHUB_REF" != "refs/heads/$BASE_BRANCH" ]; then
+            refuse "A Release runs from $BASE_BRANCH only: choose $BASE_BRANCH in Run workflow."
+          fi
+          number='(0|[1-9][0-9]*)'
+          word='(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)'
+          semver="^v$number\.$number\.$number(-$word(\.$word)*)?$"
+          if [[ ! "$VERSION" =~ $semver ]]; then
+            refuse "That is not a version: write it like v1.4.0, with nothing before or after."
+          fi
+          if git rev-parse --quiet --verify "refs/tags/$VERSION" > /dev/null; then
+            exists=true
+            sha="$(git rev-parse "refs/tags/$VERSION^{commit}")"
+            if ! git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+              refuse "$VERSION is a commit outside $BASE_BRANCH: merge it, then release a new version."
+            fi
+          else
+            exists=false
+            sha="$GITHUB_SHA"
+          fi
+          passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow main.yml --branch "$BASE_BRANCH" --commit "$sha" --status success --json databaseId --jq length)"
+          if [ "$passed" = "0" ]; then
+            refuse "Main has not passed on ${sha:0:7}: wait for it, or fix it, then run the Release again."
+          fi
+          if [ "$exists" = "false" ]; then
+            gh api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" --raw-field "ref=refs/tags/$VERSION" --raw-field "sha=$sha"
+          fi
+          echo "$VERSION is $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        shell: bash
+
   staging-deploy-infra:
     name: Staging Deploy · Infra
     permissions:
       actions: read
       contents: read
       id-token: write
-    needs: []
+    needs:
+      - resolve-version
     environment: stg
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -35,6 +96,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -56,7 +119,7 @@ jobs:
           DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
         run: pnpm exec turystack-infra discord --stage stg
       - name: Deploy Infra
-        run: pnpm exec turystack-infra up --stage stg --image ${{ github.sha }}
+        run: pnpm exec turystack-infra up --stage stg --image ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-database-migration:
     name: Staging Deploy · Database Migration
@@ -65,6 +128,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-infra
     environment: stg
     runs-on: ubuntu-latest
@@ -76,6 +140,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -102,6 +168,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-database-migration
     environment: stg
     runs-on: ubuntu-latest
@@ -113,6 +180,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -130,7 +199,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy API
-        run: pnpm exec turystack-infra deploy-api --stage stg --image ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-api --stage stg --image ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-auth:
     name: Staging Deploy · auth
@@ -139,6 +208,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -150,6 +220,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -167,7 +239,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage stg --app auth --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage stg --app auth --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-backoffice:
     name: Staging Deploy · backoffice
@@ -176,6 +248,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -187,6 +260,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -204,7 +279,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage stg --app backoffice --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage stg --app backoffice --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-blueprint:
     name: Staging Deploy · blueprint
@@ -216,6 +291,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -227,6 +303,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -244,7 +322,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy Blueprint
-        run: pnpm exec turystack-infra deploy-blueprint --stage stg --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-blueprint --stage stg --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-console:
     name: Staging Deploy · console
@@ -253,6 +331,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -264,6 +343,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -281,7 +362,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage stg --app console --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage stg --app console --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-customer:
     name: Staging Deploy · customer
@@ -290,6 +371,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -301,6 +383,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -318,7 +402,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage stg --app customer --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage stg --app customer --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-deploy-app-workers:
     name: Staging Deploy · workers
@@ -327,6 +411,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
     environment: stg
     runs-on: ubuntu-latest
@@ -338,6 +423,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -355,11 +442,11 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Download Workers Artifact
-        run: pnpm exec turystack-infra artifact download --app workers --sha ${{ github.sha }} --to .
+        run: pnpm exec turystack-infra artifact download --app workers --sha ${{ needs.resolve-version.outputs.sha }} --to .
       - name: Deploy Workers
         run: pnpm --filter ./apps/workers exec nestjs-events deploy --stage stg --no-build
       - name: Deploy Realtime
-        run: pnpm exec turystack-infra deploy-realtime --stage stg --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-realtime --stage stg --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-record-deployment:
     name: Staging Record Deployment
@@ -368,6 +455,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-deploy-app-api
       - staging-deploy-app-auth
       - staging-deploy-app-backoffice
@@ -385,6 +473,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -402,7 +492,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Record Deployment
-        run: pnpm exec turystack-infra record --stage stg --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra record --stage stg --sha ${{ needs.resolve-version.outputs.sha }}
 
   staging-e2e-smoke-app-api:
     name: Staging E2E Smoke · api
@@ -410,6 +500,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -419,6 +510,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -456,6 +549,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -465,6 +559,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -505,6 +601,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -514,6 +611,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -554,6 +653,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -563,6 +663,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -603,6 +705,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -612,6 +715,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -652,6 +757,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - staging-record-deployment
     environment: stg-tests
     runs-on: ubuntu-latest
@@ -661,6 +767,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -692,60 +800,6 @@ jobs:
           path: apps/workers/e2e-results
           retention-days: 14
 
-  notify-approval:
-    name: Notify Approval
-    permissions:
-      actions: read
-      contents: read
-    needs:
-      - staging-e2e-smoke-app-api
-      - staging-e2e-smoke-app-auth
-      - staging-e2e-smoke-app-backoffice
-      - staging-e2e-smoke-app-console
-      - staging-e2e-smoke-app-customer
-      - staging-e2e-smoke-app-workers
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Install Pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: '10'
-      - name: Install Node
-        uses: actions/setup-node@v5
-        with:
-          cache: pnpm
-          node-version: '24'
-      - name: Install Dependencies
-        run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
-      - name: Notify Discord
-        env:
-          DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
-          GH_TOKEN: ${{ github.token }}
-          NOTICE_AUTHOR: ${{ github.actor }}
-        run: pnpm exec turystack-pipeline notify --event approval --locale en
-
-  promote:
-    name: Promote
-    needs:
-      - staging-e2e-smoke-app-api
-      - staging-e2e-smoke-app-auth
-      - staging-e2e-smoke-app-backoffice
-      - staging-e2e-smoke-app-console
-      - staging-e2e-smoke-app-customer
-      - staging-e2e-smoke-app-workers
-    environment: prd-approval
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Approve Promotion
-        run: 'echo "${{ github.ref_name }} (${{ github.sha }}) passed Staging: promoted to Production."'
-
   production-deploy-infra:
     name: Production Deploy · Infra
     permissions:
@@ -753,7 +807,13 @@ jobs:
       contents: read
       id-token: write
     needs:
-      - promote
+      - resolve-version
+      - staging-e2e-smoke-app-api
+      - staging-e2e-smoke-app-auth
+      - staging-e2e-smoke-app-backoffice
+      - staging-e2e-smoke-app-console
+      - staging-e2e-smoke-app-customer
+      - staging-e2e-smoke-app-workers
     environment: prd
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -764,6 +824,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -785,7 +847,7 @@ jobs:
           DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
         run: pnpm exec turystack-infra discord --stage prd
       - name: Deploy Infra
-        run: pnpm exec turystack-infra up --stage prd --image ${{ github.sha }}
+        run: pnpm exec turystack-infra up --stage prd --image ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-database-migration:
     name: Production Deploy · Database Migration
@@ -794,6 +856,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-infra
     environment: prd
     runs-on: ubuntu-latest
@@ -805,6 +868,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -831,6 +896,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-database-migration
     environment: prd
     runs-on: ubuntu-latest
@@ -842,6 +908,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -859,7 +927,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy API
-        run: pnpm exec turystack-infra deploy-api --stage prd --image ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-api --stage prd --image ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-auth:
     name: Production Deploy · auth
@@ -868,6 +936,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -879,6 +948,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -896,7 +967,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage prd --app auth --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage prd --app auth --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-backoffice:
     name: Production Deploy · backoffice
@@ -905,6 +976,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -916,6 +988,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -933,7 +1007,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage prd --app backoffice --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage prd --app backoffice --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-blueprint:
     name: Production Deploy · blueprint
@@ -945,6 +1019,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -956,6 +1031,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -973,7 +1050,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy Blueprint
-        run: pnpm exec turystack-infra deploy-blueprint --stage prd --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-blueprint --stage prd --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-console:
     name: Production Deploy · console
@@ -982,6 +1059,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -993,6 +1071,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1010,7 +1090,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage prd --app console --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage prd --app console --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-customer:
     name: Production Deploy · customer
@@ -1019,6 +1099,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -1030,6 +1111,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1047,7 +1130,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Deploy Site
-        run: pnpm exec turystack-infra deploy-site --stage prd --app customer --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-site --stage prd --app customer --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-deploy-app-workers:
     name: Production Deploy · workers
@@ -1056,6 +1139,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
     environment: prd
     runs-on: ubuntu-latest
@@ -1067,6 +1151,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1084,11 +1170,11 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Download Workers Artifact
-        run: pnpm exec turystack-infra artifact download --app workers --sha ${{ github.sha }} --to .
+        run: pnpm exec turystack-infra artifact download --app workers --sha ${{ needs.resolve-version.outputs.sha }} --to .
       - name: Deploy Workers
         run: pnpm --filter ./apps/workers exec nestjs-events deploy --stage prd --no-build
       - name: Deploy Realtime
-        run: pnpm exec turystack-infra deploy-realtime --stage prd --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra deploy-realtime --stage prd --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-record-deployment:
     name: Production Record Deployment
@@ -1097,6 +1183,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-deploy-app-api
       - production-deploy-app-auth
       - production-deploy-app-backoffice
@@ -1114,6 +1201,8 @@ jobs:
         run: 'for status in queued requested pending waiting in_progress; do running="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rollback.yml --status "$status" --json databaseId --jq length)"; if [ "$running" != "0" ]; then echo "::error::rollback.yml is $status: let the Rollback finish, then re-run the failed jobs of this Release"; exit 1; fi; done'
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1131,7 +1220,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Record Deployment
-        run: pnpm exec turystack-infra record --stage prd --sha ${{ github.sha }}
+        run: pnpm exec turystack-infra record --stage prd --sha ${{ needs.resolve-version.outputs.sha }}
 
   production-e2e-smoke-app-api:
     name: Production E2E Smoke · api
@@ -1139,6 +1228,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1148,6 +1238,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1185,6 +1277,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1194,6 +1287,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1234,6 +1329,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1243,6 +1339,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1283,6 +1381,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1292,6 +1391,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1332,6 +1433,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1341,6 +1443,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1381,6 +1485,7 @@ jobs:
       contents: read
       id-token: write
     needs:
+      - resolve-version
       - production-record-deployment
     environment: prd-tests
     runs-on: ubuntu-latest
@@ -1390,6 +1495,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1426,8 +1533,9 @@ jobs:
     permissions:
       actions: read
       contents: read
-    if: ${{ always() }}
+    if: ${{ always() && needs.resolve-version.result == 'success' }}
     needs:
+      - resolve-version
       - staging-deploy-infra
       - staging-deploy-database-migration
       - staging-deploy-app-api
@@ -1444,7 +1552,6 @@ jobs:
       - staging-e2e-smoke-app-console
       - staging-e2e-smoke-app-customer
       - staging-e2e-smoke-app-workers
-      - promote
       - production-deploy-infra
       - production-deploy-database-migration
       - production-deploy-app-api
@@ -1469,6 +1576,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          ref: ${{ needs.resolve-version.outputs.sha }}
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -1491,9 +1599,10 @@ jobs:
           DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
           DISCORD_WEBHOOK_PRODUCTION: ${{ secrets.DISCORD_WEBHOOK_PRODUCTION }}
           GH_TOKEN: ${{ github.token }}
-          NOTICE_JOB_NAMES: '{"staging-deploy-infra":"Staging Deploy · Infra","staging-deploy-database-migration":"Staging Deploy · Database Migration","staging-deploy-app-api":"Staging Deploy · api","staging-deploy-app-auth":"Staging Deploy · auth","staging-deploy-app-backoffice":"Staging Deploy · backoffice","staging-deploy-app-blueprint":"Staging Deploy · blueprint","staging-deploy-app-console":"Staging Deploy · console","staging-deploy-app-customer":"Staging Deploy · customer","staging-deploy-app-workers":"Staging Deploy · workers","staging-record-deployment":"Staging Record Deployment","staging-e2e-smoke-app-api":"Staging E2E Smoke · api","staging-e2e-smoke-app-auth":"Staging E2E Smoke · auth","staging-e2e-smoke-app-backoffice":"Staging E2E Smoke · backoffice","staging-e2e-smoke-app-console":"Staging E2E Smoke · console","staging-e2e-smoke-app-customer":"Staging E2E Smoke · customer","staging-e2e-smoke-app-workers":"Staging E2E Smoke · workers","promote":"Promote","production-deploy-infra":"Production Deploy · Infra","production-deploy-database-migration":"Production Deploy · Database Migration","production-deploy-app-api":"Production Deploy · api","production-deploy-app-auth":"Production Deploy · auth","production-deploy-app-backoffice":"Production Deploy · backoffice","production-deploy-app-blueprint":"Production Deploy · blueprint","production-deploy-app-console":"Production Deploy · console","production-deploy-app-customer":"Production Deploy · customer","production-deploy-app-workers":"Production Deploy · workers","production-record-deployment":"Production Record Deployment","production-e2e-smoke-app-api":"Production E2E Smoke · api","production-e2e-smoke-app-auth":"Production E2E Smoke · auth","production-e2e-smoke-app-backoffice":"Production E2E Smoke · backoffice","production-e2e-smoke-app-console":"Production E2E Smoke · console","production-e2e-smoke-app-customer":"Production E2E Smoke · customer","production-e2e-smoke-app-workers":"Production E2E Smoke · workers"}'
+          NOTICE_JOB_NAMES: '{"resolve-version":"Resolve Version","staging-deploy-infra":"Staging Deploy · Infra","staging-deploy-database-migration":"Staging Deploy · Database Migration","staging-deploy-app-api":"Staging Deploy · api","staging-deploy-app-auth":"Staging Deploy · auth","staging-deploy-app-backoffice":"Staging Deploy · backoffice","staging-deploy-app-blueprint":"Staging Deploy · blueprint","staging-deploy-app-console":"Staging Deploy · console","staging-deploy-app-customer":"Staging Deploy · customer","staging-deploy-app-workers":"Staging Deploy · workers","staging-record-deployment":"Staging Record Deployment","staging-e2e-smoke-app-api":"Staging E2E Smoke · api","staging-e2e-smoke-app-auth":"Staging E2E Smoke · auth","staging-e2e-smoke-app-backoffice":"Staging E2E Smoke · backoffice","staging-e2e-smoke-app-console":"Staging E2E Smoke · console","staging-e2e-smoke-app-customer":"Staging E2E Smoke · customer","staging-e2e-smoke-app-workers":"Staging E2E Smoke · workers","production-deploy-infra":"Production Deploy · Infra","production-deploy-database-migration":"Production Deploy · Database Migration","production-deploy-app-api":"Production Deploy · api","production-deploy-app-auth":"Production Deploy · auth","production-deploy-app-backoffice":"Production Deploy · backoffice","production-deploy-app-blueprint":"Production Deploy · blueprint","production-deploy-app-console":"Production Deploy · console","production-deploy-app-customer":"Production Deploy · customer","production-deploy-app-workers":"Production Deploy · workers","production-record-deployment":"Production Record Deployment","production-e2e-smoke-app-api":"Production E2E Smoke · api","production-e2e-smoke-app-auth":"Production E2E Smoke · auth","production-e2e-smoke-app-backoffice":"Production E2E Smoke · backoffice","production-e2e-smoke-app-console":"Production E2E Smoke · console","production-e2e-smoke-app-customer":"Production E2E Smoke · customer","production-e2e-smoke-app-workers":"Production E2E Smoke · workers"}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}
           NOTICE_AUTHOR: ${{ github.actor }}
           NOTICE_HAS_ROLLBACK: 'true'
+          NOTICE_VERSION: ${{ needs.resolve-version.outputs.version }}
           STAGE: prd
         run: pnpm exec turystack-pipeline notify --event release --locale en

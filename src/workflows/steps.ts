@@ -197,7 +197,7 @@ export const GUARDED_DEPLOY_PERMISSIONS = {
  * workflow is in one of `statuses`: a Release and a Rollback hold different
  * concurrency groups — in one group GitHub keeps a single pending run and
  * cancels the one before it, so a Rollback queued behind a Release could be
- * dropped by the next tag, and would wait for the Release's smoke during an
+ * dropped by the next one, and would wait for the Release's smoke during an
  * incident — so each refuses to deploy while the other runs. Every deploy job
  * carries it, since re-running one failed job re-runs that job and the ones
  * after it, never the ones before ("Re-running workflows and jobs").

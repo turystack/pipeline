@@ -554,15 +554,21 @@ describe('main.yml', () => {
 describe('release.yml', () => {
 	const release = workflow('release.yml')
 
-	it('promotes one tag through stg, an approval and prd, without building', () => {
+	it('takes the version typed by hand through stg and prd, without building or asking again', () => {
 		expect(release.on).toEqual({
-			push: {
-				tags: [
-					'v*',
-				],
+			workflow_dispatch: {
+				inputs: {
+					version: {
+						description:
+							'The version to publish, like v1.4.0: a new one, or one that exists',
+						required: true,
+						type: 'string',
+					},
+				},
 			},
 		})
 		expect(names('release.yml')).toEqual([
+			'Resolve Version',
 			'Staging Deploy · Infra',
 			'Staging Deploy · Database Migration',
 			'Staging Deploy · api',
@@ -577,8 +583,6 @@ describe('release.yml', () => {
 			'Staging E2E Smoke · backoffice',
 			'Staging E2E Smoke · console',
 			'Staging E2E Smoke · customer',
-			'Notify Approval',
-			'Promote',
 			'Production Deploy · Infra',
 			'Production Deploy · Database Migration',
 			'Production Deploy · api',
@@ -595,16 +599,13 @@ describe('release.yml', () => {
 			'Production E2E Smoke · customer',
 			'Notify Discord',
 		])
-		expect(release.jobs.promote?.needs).toEqual([
+		expect(release.jobs['production-deploy-infra']?.needs).toEqual([
+			'resolve-version',
 			'staging-e2e-smoke-app-api',
 			'staging-e2e-smoke-app-auth',
 			'staging-e2e-smoke-app-backoffice',
 			'staging-e2e-smoke-app-console',
 			'staging-e2e-smoke-app-customer',
-		])
-		expect(release.jobs.promote?.environment).toBe('prd-approval')
-		expect(release.jobs['production-deploy-infra']?.needs).toEqual([
-			'promote',
 		])
 
 		for (const [id, job] of Object.entries(release.jobs)) {
@@ -878,7 +879,7 @@ describe('rollback.yml', () => {
 })
 
 describe('the blueprint on Amplify', () => {
-	it("has Amplify build the tag's commit in stg, then prd after the approval, and the previous recorded commit on a rollback", () => {
+	it("has Amplify build the version's commit in stg, then in prd, and the previous recorded commit on a rollback", () => {
 		const release = workflow('release.yml')
 		const rollback = workflow('rollback.yml')
 
@@ -893,7 +894,7 @@ describe('the blueprint on Amplify', () => {
 			],
 		] as const) {
 			expect(runs(release.jobs[id]), id).toContain(
-				`pnpm exec turystack-infra deploy-blueprint --stage ${stage} --sha \${{ github.sha }}`,
+				`pnpm exec turystack-infra deploy-blueprint --stage ${stage} --sha \${{ needs.resolve-version.outputs.sha }}`,
 			)
 			expect(release.jobs[id]?.environment, id).toBe(stage)
 			expect(release.jobs[id]?.['timeout-minutes'], id).toBe(50)
@@ -1038,7 +1039,7 @@ describe('realtime', () => {
 				runs(release.jobs[job]).filter((run) => run.includes(DEPLOY_REALTIME)),
 				job,
 			).toEqual([
-				`pnpm exec turystack-infra deploy-realtime --stage ${stage} --sha \${{ github.sha }}`,
+				`pnpm exec turystack-infra deploy-realtime --stage ${stage} --sha \${{ needs.resolve-version.outputs.sha }}`,
 			])
 		}
 	})
@@ -1223,12 +1224,13 @@ describe('E2E for every app with a suite', () => {
 		}
 	})
 
-	it('promotes a release only after every staging smoke passed, and smokes production with STAGE=prd', () => {
+	it('enters production only after every staging smoke passed, and smokes production with STAGE=prd', () => {
 		const release = parsed('release.yml')
 
-		expect(release.jobs.promote?.needs).toEqual(
-			SUITES.map((app) => `staging-e2e-smoke-app-${app}`),
-		)
+		expect(release.jobs['production-deploy-infra']?.needs).toEqual([
+			'resolve-version',
+			...SUITES.map((app) => `staging-e2e-smoke-app-${app}`),
+		])
 		expect(release.jobs['production-e2e-smoke-app-api']?.env).toEqual({
 			STAGE: 'prd',
 		})
@@ -1315,7 +1317,7 @@ describe('declared stages', () => {
 		],
 	}
 
-	it('builds with the prd role in Main, deploys nothing there, and releases straight to the approval and prd', () => {
+	it('builds with the prd role in Main, deploys nothing there, and releases straight to prd', () => {
 		const main = workflow('main.yml', PRD_ONLY)
 		const release = workflow('release.yml', PRD_ONLY)
 
@@ -1331,9 +1333,8 @@ describe('declared stages', () => {
 		expect(
 			Object.keys(release.jobs).some((id) => id.startsWith('staging-')),
 		).toBe(false)
-		expect(release.jobs.promote?.needs ?? []).toEqual([])
 		expect(release.jobs['production-deploy-infra']?.needs).toEqual([
-			'promote',
+			'resolve-version',
 		])
 	})
 
@@ -1394,7 +1395,6 @@ describe('declared stages', () => {
 			'for status in queued requested pending waiting in_progress; do',
 		)
 		expect(releaseGuard).toContain('--workflow rollback.yml --status "$status"')
-		// A Release waiting for its approval does not hold a Rollback back.
 		expect(rollbackGuard).toContain(
 			'for status in queued requested pending in_progress; do',
 		)
@@ -1476,7 +1476,8 @@ describe('declared stages', () => {
 			],
 		}
 		const { jobs } = workflow('release.yml', infra)
-		const needs = (id: string) => (jobs[id]?.needs ?? []) as string[]
+		const needs = (id: string) =>
+			(jobs[id]?.needs ?? []).filter((job) => job !== 'resolve-version')
 
 		expect(jobs['qa-deploy-infra']?.name).toBe('Qa Deploy · Infra')
 		expect(needs('qa-deploy-infra')).toEqual([])
@@ -1487,7 +1488,9 @@ describe('declared stages', () => {
 		expect(
 			needs('staging-deploy-infra').every((id) => id.startsWith('demo-')),
 		).toBe(true)
-		expect(needs('promote').every((id) => id.startsWith('staging-'))).toBe(true)
+		expect(
+			needs('production-deploy-infra').every((id) => id.startsWith('staging-')),
+		).toBe(true)
 		expect(jobs['qa-deploy-infra']?.steps[0]?.name).toBe(
 			'Refuse While Rollback Runs',
 		)

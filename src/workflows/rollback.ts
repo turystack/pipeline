@@ -123,9 +123,8 @@ export function renderRollback(
 	})
 
 	// Every job that deploys checks it, a re-run of one failed job included:
-	// not a Release that runs (or waits for its runner). A Release waiting
-	// for its approval does not hold a Rollback back; its own deploys refuse
-	// while the Rollback runs.
+	// not a Release that runs (or waits for its runner). A Release's own
+	// deploys refuse while the Rollback runs.
 	for (const entry of Object.values(jobs)) {
 		const deploy = entry as {
 			permissions?: unknown
@@ -160,7 +159,7 @@ export function renderRollback(
 		concurrency: {
 			'cancel-in-progress': false,
 			// Its own group per stage — `deploy-dev` is Main's too — never the
-			// Release's: a Rollback is neither dropped by a newer tag nor kept
+			// Release's: a Rollback is neither dropped by a newer Release nor kept
 			// waiting for a Release (refuseWhileRunning holds the two apart).
 			group: `deploy-${STAGE}`,
 		},

@@ -69,7 +69,7 @@ describe('a repository with native apps', () => {
 		},
 	)
 
-	it('leaves the Rollback as it is: a store keeps no earlier build to go back to, so a native fix is a new tag', () => {
+	it('leaves the Rollback as it is: a store keeps no earlier build to go back to, so a native fix is a new version', () => {
 		const withNative = renderWorkflows(ACME_NATIVE, ACME_INFRA)
 		const without = renderWorkflows(ACME, ACME_INFRA)
 
@@ -398,10 +398,12 @@ describe('release.yml with native apps', () => {
 	const androidProduction =
 		release.jobs['production-app-build-app-customer-android']
 
-	it("builds the tag's commit for stg beside the staging deploy, with stg's role, config and identifier, and stores it without publishing", () => {
+	it("builds the version's commit for stg beside the staging deploy, with stg's role, config and identifier, and stores it without publishing", () => {
 		expect(staging?.name).toBe('Staging App Build · customer-ios')
 		expect(staging?.environment).toBe('stg')
-		expect(staging?.needs).toBeUndefined()
+		expect(staging?.needs).toEqual([
+			'resolve-version',
+		])
 		expect(staging?.['timeout-minutes']).toBe(45)
 		expect(runOf(staging, 'Read Stage Environment')).toBe(
 			'pnpm exec turystack-infra env --stage stg --keys API_URL',
@@ -420,8 +422,8 @@ describe('release.yml with native apps', () => {
 		expect(JSON.stringify(staging)).not.toContain('mobile publish')
 	})
 
-	it('promotes only after every staging native build passed, and builds prd after the approval for the stores’ review', () => {
-		expect(release.jobs.promote?.needs).toEqual(
+	it('enters production only after every staging native build passed, and builds prd for the stores’ review', () => {
+		expect(release.jobs['production-deploy-infra']?.needs).toEqual(
 			expect.arrayContaining([
 				'staging-app-build-app-customer-android',
 				'staging-app-build-app-customer-ios',
@@ -429,9 +431,9 @@ describe('release.yml with native apps', () => {
 		)
 		expect(production?.name).toBe('Production App Build · customer-ios')
 		expect(production?.environment).toBe('prd')
-		expect(production?.needs).toEqual([
-			'promote',
-		])
+		expect(production?.needs).toEqual(
+			release.jobs['production-deploy-infra']?.needs,
+		)
 		expect(
 			production?.steps.find((step) => step.name === 'App Build')?.env,
 		).toEqual({

@@ -55,7 +55,7 @@ function noticeJob(options: {
 	history?: boolean
 	if?: string
 	name: string
-	needs: string[] | undefined
+	needs: string[]
 }): YamlMap {
 	const { declaration, evidence } = options
 
@@ -137,22 +137,5 @@ export function notifyJob(options: {
 		if: `\${{ ${options.if} }}`,
 		name: STAGE_NAMES.notifyDiscord,
 		needs: waited.map(([id]) => id),
-	})
-}
-
-/** `Notify Approval`: beside `Promote`, when a version waits for a person. */
-export function notifyApprovalJob(
-	declaration: PipelineDeclaration,
-	needs: string[],
-): YamlMap {
-	return noticeJob({
-		declaration,
-		env: {
-			NOTICE_AUTHOR: '${{ github.actor }}',
-		},
-		event: 'approval',
-		history: true,
-		name: STAGE_NAMES.notifyApproval,
-		needs: needs.length > 0 ? needs : undefined,
 	})
 }

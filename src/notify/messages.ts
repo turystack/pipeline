@@ -23,10 +23,8 @@ export type NoticeTone = keyof typeof NOTICE_COLORS
 
 /** What each kind of message fills its texts with. */
 export type NoticeValues = {
-	approvalPending: {
-		version: string
-	}
 	mainFailed: object
+	mainReady: object
 	mainRecovered: object
 	nightlyFailed: object
 	productionUnhealthy: {
@@ -66,8 +64,8 @@ export type NoticeChannel = 'deploys' | 'pipeline' | 'production'
 
 /** Where each kind of message goes: `production` only has what is wrong there. */
 export const NOTICE_CHANNELS: Record<NoticeKind, NoticeChannel> = {
-	approvalPending: 'deploys',
 	mainFailed: 'pipeline',
+	mainReady: 'deploys',
 	mainRecovered: 'pipeline',
 	nightlyFailed: 'pipeline',
 	productionUnhealthy: 'production',
@@ -81,8 +79,8 @@ export const NOTICE_CHANNELS: Record<NoticeKind, NoticeChannel> = {
 }
 
 export const NOTICE_TONES: Record<NoticeKind, NoticeTone> = {
-	approvalPending: 'waiting',
 	mainFailed: 'bad',
+	mainReady: 'waiting',
 	mainRecovered: 'good',
 	nightlyFailed: 'bad',
 	productionUnhealthy: 'bad',
@@ -113,15 +111,16 @@ export type NoticeTexts = {
 		failedJobs: string
 		from: string
 		missing: string
+		latest: string
 		left: string
 		nothing: string
 		providers: string
 		published: string
 		pullRequest: string
+		release: string
 		requestedBy: string
 		run: string
 		scenarios: string
-		tag: string
 		to: string
 		undo: string
 	}
@@ -142,8 +141,8 @@ const capitalized = (text: string) =>
 export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 	en: {
 		bodies: {
-			approvalPending: () =>
-				'It passed every stage before production. Open the run to approve or reject it.',
+			mainReady: () =>
+				'Every check passed. To publish it, open Run workflow and type the next version.',
 			rolledBack: () =>
 				'The database does not roll back: its migrations stay applied.',
 			sweepIncomplete: () =>
@@ -156,16 +155,17 @@ export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 			entered: 'Already deployed',
 			failedJobs: 'Failed',
 			from: 'From',
+			latest: 'Latest version',
 			left: 'What is left',
 			missing: 'Not deployed',
 			nothing: 'Nothing',
 			providers: 'Services that kept data',
 			published: 'Deployed',
 			pullRequest: 'Pull request',
+			release: 'Publish to production',
 			requestedBy: 'Requested by',
 			run: 'Open the run',
 			scenarios: 'Failed scenarios',
-			tag: 'Tagged by',
 			to: 'To',
 			undo: 'Roll back to the previous version',
 		},
@@ -178,8 +178,8 @@ export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 		more: (count) => `and ${count} more`,
 		place: (stage) => (stage === 'prd' ? 'production' : stage),
 		titles: {
-			approvalPending: ({ version }) => `${version} is waiting for approval`,
 			mainFailed: () => 'main is broken',
+			mainReady: () => 'main is ready for production',
 			mainRecovered: () => 'main is back to normal',
 			nightlyFailed: () => 'The nightly run failed',
 			productionUnhealthy: ({ place, version }) =>
@@ -197,8 +197,8 @@ export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 	},
 	'pt-BR': {
 		bodies: {
-			approvalPending: () =>
-				'Passou em todas as etapas antes da produção. Abra a rodada para aprovar ou recusar.',
+			mainReady: () =>
+				'Passou em tudo. Para publicar, abra Run workflow e digite a próxima versão.',
 			rolledBack: () => 'O banco não volta: as migrações continuam aplicadas.',
 			sweepIncomplete: () =>
 				'A faxina da noite não conseguiu remover tudo. A próxima tenta de novo.',
@@ -210,16 +210,17 @@ export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 			entered: 'Já entrou',
 			failedJobs: 'Falhou',
 			from: 'De',
+			latest: 'Última versão',
 			left: 'O que sobrou',
 			missing: 'Não entrou',
 			nothing: 'Nada',
 			providers: 'Serviços que ficaram com dados',
 			published: 'Publicado',
 			pullRequest: 'Pull request',
+			release: 'Publicar em produção',
 			requestedBy: 'Pedido por',
 			run: 'Abrir a rodada',
 			scenarios: 'Cenários que falharam',
-			tag: 'Tag criada por',
 			to: 'Para',
 			undo: 'Voltar para a versão anterior',
 		},
@@ -232,8 +233,8 @@ export const NOTICE_TEXTS: Record<NoticeLocale, NoticeTexts> = {
 		more: (count) => `e mais ${count}`,
 		place: (stage) => (stage === 'prd' ? 'produção' : stage),
 		titles: {
-			approvalPending: ({ version }) => `${version} espera aprovação`,
 			mainFailed: () => 'A main está quebrada',
+			mainReady: () => 'A main está pronta para produção',
 			mainRecovered: () => 'A main voltou ao normal',
 			nightlyFailed: () => 'A rodada da noite falhou',
 			productionUnhealthy: ({ place, version }) =>

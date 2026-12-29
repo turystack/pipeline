@@ -25,6 +25,7 @@ const SPACED = new WeakSet<object>()
  */
 const KEY_ORDER = [
 	'name',
+	'run-name',
 	'on',
 	'concurrency',
 	'group',

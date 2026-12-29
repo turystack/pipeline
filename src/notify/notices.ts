@@ -15,12 +15,12 @@ import type { EndedJob, SweepLeftover } from './run.js'
 
 import { projectJobName, STAGE_NAMES, stageTitle } from '../names.js'
 
-/** What a notice may be about: a workflow's end, or a Release at its approval. */
-export type NoticeEvent = WorkflowId | 'approval'
+/** What a notice may be about: a workflow's end. */
+export type NoticeEvent = WorkflowId
 
 /** Everything a notice may say of a run. */
 export type RunFacts = {
-	/** Who opened the pull request, pushed, tagged or asked for the rollback. */
+	/** Who opened the pull request, pushed, or asked for the release or the rollback. */
 	author: string
 	/** The first line of the pushed commit's message. */
 	commit?: string
@@ -29,10 +29,14 @@ export type RunFacts = {
 	/** The version a rollback left. */
 	from?: string
 	jobs: readonly EndedJob[]
+	/** The last version before what the branch holds now. */
+	latest?: string
 	pullRequest?: {
 		number: string
 		title: string
 	}
+	/** The workflow's page of the Release, when the project publishes with one. */
+	releaseUrl?: string
 	/** The workflow's page of the Rollback, when the project has one. */
 	rollbackUrl?: string
 	runUrl: string
@@ -67,7 +71,7 @@ type Field = Notice['fields'][number]
 /** Builds the notices of one run, in one language. */
 class NoticeWriter {
 	private readonly facts: RunFacts
-	private readonly texts: NoticeTexts
+	readonly texts: NoticeTexts
 
 	constructor(facts: RunFacts, locale: NoticeLocale) {
 		this.facts = facts
@@ -211,11 +215,33 @@ function mainNotices(facts: RunFacts, writer: NoticeWriter): Notice[] {
 		]
 	}
 
-	return facts.wasBroken
-		? [
-				writer.notice('mainRecovered', {}, fields),
-			]
-		: []
+	return [
+		...(facts.wasBroken
+			? [
+					writer.notice('mainRecovered', {}, fields),
+				]
+			: []),
+		...(facts.releaseUrl
+			? [
+					writer.notice(
+						'mainReady',
+						{},
+						[
+							writer.line('commit', facts.commit),
+							writer.line('latest', facts.latest),
+							writer.list('commits', facts.commits),
+							writer.line('author', facts.author),
+						],
+						[
+							{
+								label: writer.texts.labels.release,
+								url: facts.releaseUrl,
+							},
+						],
+					),
+				]
+			: []),
+	]
 }
 
 /** The jobs of a stage that put something in it: all but its smoke and its record. */
@@ -240,7 +266,7 @@ function releaseNotices(facts: RunFacts, writer: NoticeWriter): Notice[] {
 	const smokeFailed = bad.some(({ name }) =>
 		name.startsWith(`${prefix}${STAGE_NAMES.e2eSmoke}`),
 	)
-	const author = writer.line('tag', facts.author)
+	const author = writer.line('requestedBy', facts.author)
 	const values = {
 		place: writer.place(),
 		version,
@@ -368,7 +394,7 @@ function nightlyNotices(facts: RunFacts, writer: NoticeWriter): Notice[] {
 /**
  * What a run has to say, which is often nothing: a pull request or a Nightly
  * that passed posts no message, and neither does a push to a branch that was
- * already well.
+ * already well in a project that publishes nothing by hand.
  */
 export function noticesOf(
 	event: NoticeEvent,
@@ -378,19 +404,6 @@ export function noticesOf(
 	const writer = new NoticeWriter(facts, locale)
 
 	switch (event) {
-		case 'approval':
-			return [
-				writer.notice(
-					'approvalPending',
-					{
-						version: facts.version ?? '',
-					},
-					[
-						writer.list('commits', facts.commits),
-						writer.line('tag', facts.author),
-					],
-				),
-			]
 		case 'main':
 			return mainNotices(facts, writer)
 		case 'nightly':
