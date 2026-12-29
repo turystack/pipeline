@@ -11,10 +11,12 @@ export {
 	COVERAGE_SCRIPT,
 	declarationProblems,
 	definePipeline,
+	type OptionalCheck,
 	type OptionalWorkflow,
 	type PipelineApp,
 	type PipelineDeclaration,
 	type PipelineDomain,
+	type PipelineE2e,
 	type PipelinePackage,
 	type PipelineServices,
 } from './declaration.js'

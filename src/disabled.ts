@@ -15,6 +15,7 @@ export function everyProject(
 	return {
 		...declaration,
 		apps: declaration.apps.map(turn),
+		checks: undefined,
 		domains: declaration.domains.map(turn),
 		packages: declaration.packages.map(turn),
 		workflows: undefined,

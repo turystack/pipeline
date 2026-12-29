@@ -20,6 +20,7 @@ import {
 	appBuildProjects,
 	COVERAGE_SCRIPT,
 	e2eRunsInBrowser,
+	isCheckEnabled,
 	isDomainTarget,
 	LOCAL_E2E_SCRIPT,
 	LOCAL_SERVICES_SCRIPT,
@@ -572,8 +573,12 @@ export function checkJobs(
 	checks: string[]
 	jobs: YamlMap
 } {
-	const unitTargets = unitTestProjects(declaration)
-	const e2eTargets = localE2eApps(declaration)
+	const unitTargets = isCheckEnabled(declaration, 'unitTests')
+		? unitTestProjects(declaration)
+		: []
+	const e2eTargets = isCheckEnabled(declaration, 'e2eTests')
+		? localE2eApps(declaration)
+		: []
 	const jobs: YamlMap = spaced({})
 	const check = (checked: YamlMap) =>
 		stopsOnFailure(declaration) ? stoppingRun(checked) : checked

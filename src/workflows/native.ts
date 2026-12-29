@@ -13,6 +13,7 @@ import {
 } from './steps.js'
 
 import {
+	isCheckEnabled,
 	MOLDA_CONFIG,
 	NATIVE_BUILD_VARIABLES,
 	NATIVE_RELEASE_DIRECTORY,
@@ -198,7 +199,7 @@ export function nativeCheckJobs(declaration: PipelineDeclaration): {
 
 		jobs[`static-checks-${app.id}`] = nativeStaticChecksJob(declaration, app)
 
-		if (app.unitTests) {
+		if (app.unitTests && isCheckEnabled(declaration, 'unitTests')) {
 			jobs[`unit-tests-${app.id}`] = nativeUnitTestsJob(declaration, app, true)
 			ids.push(`unit-tests-${app.id}`)
 		}

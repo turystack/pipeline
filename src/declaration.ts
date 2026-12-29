@@ -153,6 +153,16 @@ export type PipelineDeclaration = {
 	 * `docs` app is `apps/<name>` like every other.
 	 */
 	blueprint?: string
+	/**
+	 * The tests a pull request and Main may do without, every project's at
+	 * once: listed and always skipped, so a commit is built and deployed
+	 * with no test behind it. The Nightly and the E2E Smoke of a deploy are
+	 * not theirs to turn off.
+	 */
+	checks?: {
+		e2eTests?: OptionalCheck
+		unitTests?: OptionalCheck
+	}
 	/** The folders under `domains/`: Unit Tests each, on the declared services. */
 	domains: readonly PipelineDomain[]
 	/** What the E2E Tests on the local target read beyond `.env.example`. */
@@ -198,6 +208,17 @@ export function notificationLocale(
 ): NoticeLocale {
 	return declaration.notifications?.locale ?? 'en'
 }
+
+export type OptionalCheck = {
+	/** `false` lists its jobs and never runs them. */
+	enabled: boolean
+}
+
+/** The tests `checks` may turn off. */
+export const OPTIONAL_CHECKS = [
+	'e2eTests',
+	'unitTests',
+] as const
 
 /** The workflows `workflows` may turn off. */
 const OPTIONAL_WORKFLOWS = [
@@ -336,6 +357,20 @@ export function declarationProblems(declaration: unknown): string[] {
 
 	if (value.failFast !== undefined && typeof value.failFast !== 'boolean') {
 		problems.push(`failFast: ${JSON.stringify(value.failFast)} — true or false`)
+	}
+
+	for (const [name, check] of Object.entries(value.checks ?? {})) {
+		const known = OPTIONAL_CHECKS.some((optional) => optional === name)
+
+		if (!known) {
+			problems.push(
+				`checks: ${name} cannot be turned off — only ${OPTIONAL_CHECKS.join(' and ')} are optional`,
+			)
+		} else if (typeof (check as OptionalCheck | null)?.enabled !== 'boolean') {
+			problems.push(
+				`checks: ${name} is ${JSON.stringify(check)} — expected { enabled: true } or { enabled: false }`,
+			)
+		}
 	}
 
 	const e2e = value.e2e as PipelineE2e | undefined
@@ -663,6 +698,14 @@ export function appBuildProjects(
 		.filter(isWebApp)
 		.map((app) => appTarget(declaration, app))
 		.sort(byDirectory)
+}
+
+/** Whether a pull request and Main run a kind of test: unless turned off, yes. */
+export function isCheckEnabled(
+	declaration: Pick<PipelineDeclaration, 'checks'>,
+	check: (typeof OPTIONAL_CHECKS)[number],
+): boolean {
+	return declaration.checks?.[check]?.enabled !== false
 }
 
 /** Whether the first check that fails stops the run: as declared, else yes. */

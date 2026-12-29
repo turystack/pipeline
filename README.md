@@ -80,6 +80,11 @@ workflows: { nightly: { enabled: false }, rollback: { enabled: false } },
   tested and built, and its deploy, smoke and E2E Full are the disabled ones.
 - **The API off** while an E2E suite or a native app that calls it is on is
   refused, by `generate` as by `check`.
+- **The tests off** (`checks: { e2eTests: { enabled: false }, unitTests: {
+  enabled: false } }`), in a pull request and in Main, every project's at once:
+  the jobs stay listed as skipped and nothing waits for them, so a commit is
+  built and deployed with no test behind it. Static Checks, Pattern Gates and
+  the E2E Smoke of a deploy still run.
 - **A workflow off** stays in the Actions list with every job disabled and no
   schedule. Without Rollback, the Release loses the guard that
   waits for one. Pull Request, Main and Release cannot be turned off.

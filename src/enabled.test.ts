@@ -631,3 +631,82 @@ describe('generate and check with projects off', () => {
 		expect(await check(root, declaration, ACME_INFRA)).toHaveLength(1)
 	})
 })
+
+describe('checks turned off', () => {
+	const TESTS = /^(unit-tests|e2e-tests)-/
+	const files = renderWorkflows(
+		{
+			...EVERY_APP,
+			checks: {
+				e2eTests: {
+					enabled: false,
+				},
+				unitTests: {
+					enabled: false,
+				},
+			},
+		},
+		EVERY_APP_INFRA,
+	)
+	const jobsOf = (file: string) =>
+		Object.entries(
+			(
+				parse(files[file] ?? '') as {
+					jobs: Record<string, Job>
+				}
+			).jobs,
+		)
+
+	it.each([
+		'main.yml',
+		'pull-request.yml',
+	])('lists every test of %s as skipped, and no job waits for one', (file) => {
+		const jobs = jobsOf(file)
+		const tests = jobs.filter(([id]) => TESTS.test(id))
+
+		expect(tests.length).toBeGreaterThan(10)
+		expect(
+			tests.filter(([, { if: condition }]) => condition !== '${{ false }}'),
+		).toEqual([])
+		expect(
+			jobs
+				.flatMap(([, { needs }]) => needs ?? [])
+				.filter((id) => TESTS.test(id)),
+		).toEqual([])
+	})
+
+	it('keeps the static checks, the builds and the smoke of a deploy', () => {
+		const running = [
+			...jobsOf('main.yml'),
+			...jobsOf('release.yml'),
+		]
+			.filter(([, { if: condition }]) => condition !== '${{ false }}')
+			.map(([, { name }]) => name)
+
+		expect(running).toEqual(
+			expect.arrayContaining([
+				'Static Checks',
+				'Pattern Gates',
+				'App Build · api',
+			]),
+		)
+		expect(running.some((name) => name.includes('E2E Smoke · api'))).toBe(true)
+	})
+
+	it('takes only a kind of test, on or off', () => {
+		expect(
+			declarationProblems({
+				...ACME,
+				checks: {
+					patternGates: {
+						enabled: false,
+					},
+					unitTests: false,
+				},
+			}),
+		).toEqual([
+			'checks: patternGates cannot be turned off — only e2eTests and unitTests are optional',
+			'checks: unitTests is false — expected { enabled: true } or { enabled: false }',
+		])
+	})
+})
