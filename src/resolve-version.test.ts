@@ -94,9 +94,19 @@ describe('the commit of a Release', () => {
 	it('comes from text no script ever holds', () => {
 		for (const [id, job] of Object.entries(release.jobs)) {
 			for (const step of job.steps) {
-				expect(step.run ?? '', id).not.toContain('inputs.')
+				expect(step.run ?? '', id).not.toMatch(/\$\{\{[^}]*inputs\./)
 			}
 		}
+	})
+
+	it('hands the first job no variable of its own: every name is one the catalog or GitHub knows', () => {
+		expect(
+			release.jobs['resolve-version']?.steps.flatMap((step) =>
+				Object.keys(step.env ?? {}),
+			),
+		).toEqual([
+			'GH_TOKEN',
+		])
 	})
 
 	it('names the version in the notice, which a refused one never sends', () => {
@@ -154,11 +164,20 @@ describe('the script of Resolve Version', () => {
 	) {
 		const output = join(root, 'output')
 		const calls = join(root, 'calls')
+		const event = join(root, 'event.json')
 
 		rmSync(calls, {
 			force: true,
 		})
 		writeFileSync(output, '')
+		writeFileSync(
+			event,
+			JSON.stringify({
+				inputs: {
+					version,
+				},
+			}),
+		)
 
 		const { status, stdout } = spawnSync(
 			'bash',
@@ -174,8 +193,8 @@ describe('the script of Resolve Version', () => {
 				cwd: repository,
 				encoding: 'utf8',
 				env: {
-					BASE_BRANCH: 'main',
 					CALLS: calls,
+					GITHUB_EVENT_PATH: event,
 					GITHUB_OUTPUT: output,
 					GITHUB_REF: options.ref ?? 'refs/heads/main',
 					GITHUB_REPOSITORY: 'acme/shop',
@@ -187,7 +206,6 @@ describe('the script of Resolve Version', () => {
 						]
 					).join(' '),
 					PATH: `${join(root, 'bin')}:${process.env.PATH}`,
-					VERSION: version,
 				},
 			},
 		)
