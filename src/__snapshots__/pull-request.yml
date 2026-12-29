@@ -1164,9 +1164,9 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GH_TOKEN: ${{ github.token }}
-          JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","infra-preview":"Infra Preview"}'
-          NEEDS: ${{ toJSON(needs) }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
-          PULL_REQUEST_TITLE: ${{ github.event.pull_request.title }}
+          NOTICE_JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","infra-preview":"Infra Preview"}'
+          NOTICE_NEEDS: ${{ toJSON(needs) }}
+          NOTICE_AUTHOR: ${{ github.event.pull_request.user.login }}
+          NOTICE_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          NOTICE_PULL_REQUEST_TITLE: ${{ github.event.pull_request.title }}
         run: pnpm exec turystack-pipeline notify --event pull-request --locale en
