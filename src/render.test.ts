@@ -624,7 +624,9 @@ describe('pull-request.yml', () => {
 		const stops = (rendered: typeof workflow) =>
 			checks.filter((id) =>
 				rendered.jobs[id]?.steps.some(
-					(step) => step.run === 'gh run cancel "$GITHUB_RUN_ID"',
+					(step) =>
+						step.run ===
+						'gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"',
 				),
 			)
 

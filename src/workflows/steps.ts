@@ -139,12 +139,11 @@ export function stoppingRun(check: YamlMap): YamlMap {
 			{
 				'continue-on-error': true,
 				env: {
-					GH_REPO: '${{ github.repository }}',
 					GH_TOKEN: '${{ github.token }}',
 				},
 				if: '${{ failure() }}',
 				name: 'Stop The Run',
-				run: 'gh run cancel "$GITHUB_RUN_ID"',
+				run: 'gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"',
 			},
 		],
 	}

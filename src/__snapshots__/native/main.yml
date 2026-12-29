@@ -147,9 +147,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   pattern-gates:
     name: Pattern Gates
@@ -184,9 +183,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-app-api:
     name: Unit Tests · api
@@ -231,9 +229,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-app-auth:
     name: Unit Tests · auth
@@ -278,9 +275,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-app-backoffice:
     name: Unit Tests · backoffice
@@ -325,9 +321,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-app-console:
     name: Unit Tests · console
@@ -372,9 +367,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-app-customer:
     name: Unit Tests · customer
@@ -419,9 +413,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-domain-iam:
     name: Unit Tests · iam
@@ -478,9 +471,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-package-oauth-clients:
     name: Unit Tests · oauth-clients
@@ -525,9 +517,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   unit-tests-package-web-ui:
     name: Unit Tests · web-ui
@@ -572,9 +563,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   e2e-tests-app-api:
     name: E2E Tests · api
@@ -638,9 +628,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   e2e-tests-app-auth:
     name: E2E Tests · auth
@@ -709,9 +698,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   e2e-tests-app-backoffice:
     name: E2E Tests · backoffice
@@ -780,9 +768,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   e2e-tests-app-console:
     name: E2E Tests · console
@@ -851,9 +838,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   e2e-tests-app-customer:
     name: E2E Tests · customer
@@ -922,9 +908,8 @@ jobs:
         if: ${{ failure() }}
         continue-on-error: true
         env:
-          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID"
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   app-build-app-api:
     name: App Build · api
