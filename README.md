@@ -368,7 +368,16 @@ notify`. Each channel has its own webhook, a repository secret:
 | `#deploys` | `DISCORD_WEBHOOK_DEPLOYS` | a version waiting for approval, a published version, a rollback done |
 | `#pipeline` | `DISCORD_WEBHOOK_PIPELINE` | a pull request that failed, `main` broken or back, the night, test data left behind |
 
-A job gets the address of its own channels only. Choose the language:
+A job gets the address of its own channels only.
+
+Two more channels are posted to by AWS, not by a workflow: `#alerts`, the
+alarms, and `#budget`, what the account spends (`@turystack/infra`). Their
+addresses are secrets here too, `DISCORD_WEBHOOK_ALERTS` and, with `budget()`
+in `infra/infra.ts`, `DISCORD_WEBHOOK_BUDGET`: `Deploy · Infra` writes them to
+SSM before `up`. A missing one leaves what SSM has, and the log says so. An
+environment secret of the same name gives a stage a channel of its own.
+
+Choose the language:
 
 ```ts
 definePipeline({

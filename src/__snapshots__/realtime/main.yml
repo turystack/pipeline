@@ -1220,6 +1220,10 @@ jobs:
         with:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
+      - name: Write Discord Addresses
+        env:
+          DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
+        run: pnpm exec turystack-infra discord --stage dev
       - name: Deploy Infra
         run: pnpm exec turystack-infra up --stage dev --image ${{ github.sha }}
 

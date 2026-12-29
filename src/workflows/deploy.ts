@@ -311,6 +311,24 @@ export function deployJobs(options: {
 		needs: options.needs,
 		steps: [
 			{
+				// Only this step sees them, and a missing one leaves SSM as it is.
+				env: Object.fromEntries(
+					[
+						'DISCORD_WEBHOOK_ALERTS',
+						...(infra.budget
+							? [
+									'DISCORD_WEBHOOK_BUDGET',
+								]
+							: []),
+					].map((name) => [
+						name,
+						`\${{ secrets.${name} }}`,
+					]),
+				),
+				name: 'Write Discord Addresses',
+				run: `pnpm exec turystack-infra discord --stage ${stage}`,
+			},
+			{
 				name: 'Deploy Infra',
 				run: `pnpm exec turystack-infra up --stage ${stage} --image ${sha}`,
 			},

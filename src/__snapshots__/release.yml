@@ -51,6 +51,10 @@ jobs:
         with:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
+      - name: Write Discord Addresses
+        env:
+          DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
+        run: pnpm exec turystack-infra discord --stage stg
       - name: Deploy Infra
         run: pnpm exec turystack-infra up --stage stg --image ${{ github.sha }}
 
@@ -686,6 +690,10 @@ jobs:
         with:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
+      - name: Write Discord Addresses
+        env:
+          DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
+        run: pnpm exec turystack-infra discord --stage prd
       - name: Deploy Infra
         run: pnpm exec turystack-infra up --stage prd --image ${{ github.sha }}
 

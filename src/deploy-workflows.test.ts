@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+	budget,
 	deployRoleWorkflows,
 	network,
 	postgres,
@@ -435,6 +436,41 @@ describe('main.yml', () => {
 		expect(runs(jobs['deploy-app-api'])).toContain(
 			'pnpm exec turystack-infra deploy-api --stage dev --image ${{ github.sha }}',
 		)
+	})
+
+	it('writes the Discord addresses before up, in that step alone, and the budget only when declared', () => {
+		const addresses = (infra: InfraDeclaration) => {
+			const steps =
+				workflow('main.yml', infra).jobs['deploy-infra']?.steps ?? []
+			const index = steps.findIndex(
+				(step) => step.run === 'pnpm exec turystack-infra discord --stage dev',
+			)
+
+			expect(steps[index + 1]?.name).toBe('Deploy Infra')
+
+			return steps[index]?.env
+		}
+
+		expect(addresses(ACME_INFRA)).toEqual({
+			DISCORD_WEBHOOK_ALERTS: '${{ secrets.DISCORD_WEBHOOK_ALERTS }}',
+		})
+
+		const withBudget = {
+			...ACME_INFRA,
+			budget: budget({
+				monthlyLimitUsd: 80,
+			}),
+		}
+
+		expect(addresses(withBudget)).toEqual({
+			DISCORD_WEBHOOK_ALERTS: '${{ secrets.DISCORD_WEBHOOK_ALERTS }}',
+			DISCORD_WEBHOOK_BUDGET: '${{ secrets.DISCORD_WEBHOOK_BUDGET }}',
+		})
+		expect(
+			render(withBudget)['main.yml']?.match(
+				/secrets\.DISCORD_WEBHOOK_(?:ALERTS|BUDGET)/gu,
+			),
+		).toHaveLength(2)
 	})
 
 	it('builds every app whatever changed and stores its artifact under the sha; no deploy job builds', () => {
