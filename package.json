@@ -3,7 +3,7 @@
 	"name": "@turystack/pipeline",
 	"description": "Generates a Turystack project's GitHub Actions workflows from one typed declaration, and fails when the YAML and the declaration disagree.",
 	"private": false,
-	"version": "2.2.0",
+	"version": "2.2.1",
 	"type": "module",
 	"packageManager": "pnpm@10.12.3",
 	"sideEffects": false,
