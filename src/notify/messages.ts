@@ -61,6 +61,25 @@ export type NoticeValues = {
 
 export type NoticeKind = keyof NoticeValues
 
+/** The Discord channels the notices are divided into. */
+export type NoticeChannel = 'deploys' | 'pipeline' | 'production'
+
+/** Where each kind of message goes: `production` only has what is wrong there. */
+export const NOTICE_CHANNELS: Record<NoticeKind, NoticeChannel> = {
+	approvalPending: 'deploys',
+	mainFailed: 'pipeline',
+	mainRecovered: 'pipeline',
+	nightlyFailed: 'pipeline',
+	productionUnhealthy: 'production',
+	pullRequestFailed: 'pipeline',
+	released: 'deploys',
+	releaseFailed: 'production',
+	releasePartial: 'production',
+	rollbackFailed: 'production',
+	rolledBack: 'deploys',
+	sweepIncomplete: 'pipeline',
+}
+
 export const NOTICE_TONES: Record<NoticeKind, NoticeTone> = {
 	approvalPending: 'waiting',
 	mainFailed: 'bad',

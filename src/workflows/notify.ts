@@ -3,7 +3,7 @@ import { ACTIONS, job, setupSteps } from './steps.js'
 import { notificationLocale, type PipelineDeclaration } from '../declaration.js'
 import { STAGE_NAMES } from '../names.js'
 import type { NoticeEvent } from '../notify/notices.js'
-import { WEBHOOK_SECRET } from '../notify/notify.js'
+import { EVENT_CHANNELS, WEBHOOK_SECRETS } from '../notify/notify.js'
 import { EVIDENCE_DIRECTORY } from '../notify/run.js'
 import type { YamlMap } from '../yaml.js'
 
@@ -40,8 +40,8 @@ function noticeSetup(
 }
 
 /**
- * A job that posts to Discord with `turystack-pipeline notify`. The address
- * is the repository's secret, so a notice leaves even when what failed is
+ * A job that posts to Discord with `turystack-pipeline notify`. Each
+ * channel's address is a repository secret, so a notice leaves even when what failed is
  * the way into AWS; whatever somebody else wrote reaches the command as a
  * variable, never inside the script. It never fails the run.
  */
@@ -85,7 +85,12 @@ function noticeJob(options: {
 				: []),
 			{
 				env: {
-					[WEBHOOK_SECRET]: `\${{ secrets.${WEBHOOK_SECRET} }}`,
+					...Object.fromEntries(
+						EVENT_CHANNELS[options.event].map((channel) => [
+							WEBHOOK_SECRETS[channel],
+							`\${{ secrets.${WEBHOOK_SECRETS[channel]} }}`,
+						]),
+					),
 					GH_TOKEN: '${{ github.token }}',
 					...options.env,
 				},

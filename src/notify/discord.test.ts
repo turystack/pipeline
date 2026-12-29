@@ -10,6 +10,7 @@ import {
 } from './discord.js'
 
 const notice: Notice = {
+	channel: 'pipeline',
 	fields: [],
 	links: [],
 	title: 'main is broken',

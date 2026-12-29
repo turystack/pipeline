@@ -3,6 +3,7 @@ import type { WorkflowId } from '@turystack/infra'
 import { listed, type Notice, plain } from './discord.js'
 import {
 	type LeftoverKind,
+	NOTICE_CHANNELS,
 	NOTICE_TEXTS,
 	NOTICE_TONES,
 	type NoticeKind,
@@ -85,6 +86,7 @@ class NoticeWriter {
 	): Notice {
 		return {
 			body: this.texts.bodies[kind]?.(values),
+			channel: NOTICE_CHANNELS[kind],
 			fields: fields.filter((field) => field !== undefined),
 			links: [
 				{

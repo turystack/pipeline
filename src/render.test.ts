@@ -650,9 +650,17 @@ describe('pull-request.yml', () => {
 		expect(post?.env?.NOTICE_PULL_REQUEST_TITLE).toBe(
 			'${{ github.event.pull_request.title }}',
 		)
-		expect(post?.env?.DISCORD_WEBHOOK_URL).toBe(
-			'${{ secrets.DISCORD_WEBHOOK_URL }}',
-		)
+		// The address of its own channel, and of no other.
+		expect(
+			Object.entries(post?.env ?? {}).filter(([name]) =>
+				name.startsWith('DISCORD_'),
+			),
+		).toEqual([
+			[
+				'DISCORD_WEBHOOK_PIPELINE',
+				'${{ secrets.DISCORD_WEBHOOK_PIPELINE }}',
+			],
+		])
 		expect(
 			Object.keys(JSON.parse(post?.env?.NOTICE_JOB_NAMES ?? '{}')),
 		).toEqual(notify.needs)

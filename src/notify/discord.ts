@@ -1,8 +1,13 @@
-import { NOTICE_COLORS, type NoticeTone } from './messages.js'
+import {
+	NOTICE_COLORS,
+	type NoticeChannel,
+	type NoticeTone,
+} from './messages.js'
 
 /** One message, before Discord's shape: texts already in the project's language. */
 export type Notice = {
 	body?: string
+	channel: NoticeChannel
 	fields: {
 		name: string
 		value: string

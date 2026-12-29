@@ -58,7 +58,7 @@ function declaration(): PipelineDeclaration {
 
 afterEach(() => {
 	clearPipelineArchitecture()
-	delete process.env.DISCORD_WEBHOOK_URL
+	delete process.env.DISCORD_WEBHOOK_PIPELINE
 })
 
 describe('definePipeline records the declaration', () => {
@@ -197,7 +197,7 @@ describe('describeArchitecture', () => {
 	})
 
 	it('is plain JSON and carries no environment value', () => {
-		process.env.DISCORD_WEBHOOK_URL = SENTINEL
+		process.env.DISCORD_WEBHOOK_PIPELINE = SENTINEL
 		definePipeline(declaration())
 
 		const sections = describeArchitecture()

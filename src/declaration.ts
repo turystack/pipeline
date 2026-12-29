@@ -143,8 +143,9 @@ export type PipelineDeclaration = {
 	/** The Node major the jobs run on. */
 	node: string
 	/**
-	 * What the runs post to Discord, through the repository's secret
-	 * `DISCORD_WEBHOOK_URL`; without the secret, nothing.
+	 * What the runs post to Discord, through the repository's secrets
+	 * `DISCORD_WEBHOOK_PRODUCTION`, `DISCORD_WEBHOOK_DEPLOYS` and
+	 * `DISCORD_WEBHOOK_PIPELINE`; a channel without its secret gets nothing.
 	 */
 	notifications?: {
 		/** The language of the messages. Defaults to `en`. */

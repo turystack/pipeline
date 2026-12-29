@@ -360,8 +360,15 @@ natively.
 ## Notices on Discord
 
 Every workflow ends in `Notify Discord`, which runs `turystack-pipeline
-notify`. Add the channel's webhook as the repository secret
-`DISCORD_WEBHOOK_URL` and choose the language:
+notify`. Each channel has its own webhook, a repository secret:
+
+| Channel | Secret | What it gets |
+|---|---|---|
+| `#production` | `DISCORD_WEBHOOK_PRODUCTION` | a smoke that failed after the deploy; a version or a rollback that failed |
+| `#deploys` | `DISCORD_WEBHOOK_DEPLOYS` | a version waiting for approval, a published version, a rollback done |
+| `#pipeline` | `DISCORD_WEBHOOK_PIPELINE` | a pull request that failed, `main` broken or back, the night, test data left behind |
+
+A job gets the address of its own channels only. Choose the language:
 
 ```ts
 definePipeline({
@@ -386,10 +393,10 @@ A pull request, a push or a night that passed posts nothing, and neither does
 a run somebody cancelled — but a Release or a Rollback, which may have
 stopped halfway.
 
-- **It never fails the run.** Without the secret the job says so and ends
-  well; so it does when Discord answers an error. The address is never in a
+- **It never fails the run.** Without a channel's secret the job says so,
+  for that channel, and ends well; so it does when Discord answers an error. The address is never in a
   log.
-- **It needs no AWS.** The secret is GitHub's, so a notice leaves even when
+- **It needs no AWS.** The secrets are GitHub's, so a notice leaves even when
   what failed is the way into the account — or the lockfile: its install does
   not insist on it.
 - **What somebody else wrote** — a pull request's title, a commit's message —

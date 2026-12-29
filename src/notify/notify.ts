@@ -1,7 +1,7 @@
 import { WORKFLOW_FILES } from '@turystack/infra'
 
 import { type Fetch, type Send, sendNotice } from './discord.js'
-import type { NoticeLocale } from './messages.js'
+import type { NoticeChannel, NoticeLocale } from './messages.js'
 import {
 	endedBadly,
 	type NoticeEvent,
@@ -22,8 +22,36 @@ import {
 
 import { projectJobName } from '../names.js'
 
-/** The GitHub secret with the address the notices are posted to. */
-export const WEBHOOK_SECRET = 'DISCORD_WEBHOOK_URL'
+/** The GitHub secret with the address of each channel. */
+export const WEBHOOK_SECRETS: Record<NoticeChannel, string> = {
+	deploys: 'DISCORD_WEBHOOK_DEPLOYS',
+	pipeline: 'DISCORD_WEBHOOK_PIPELINE',
+	production: 'DISCORD_WEBHOOK_PRODUCTION',
+}
+
+/** The channels an event may post to: its job gets the address of no other. */
+export const EVENT_CHANNELS: Record<NoticeEvent, readonly NoticeChannel[]> = {
+	approval: [
+		'deploys',
+	],
+	main: [
+		'pipeline',
+	],
+	nightly: [
+		'pipeline',
+	],
+	'pull-request': [
+		'pipeline',
+	],
+	release: [
+		'deploys',
+		'production',
+	],
+	rollback: [
+		'deploys',
+		'production',
+	],
+}
 
 /** The events a notice job names on its command line. */
 export const NOTICE_EVENTS: readonly NoticeEvent[] = [
@@ -127,17 +155,22 @@ async function factsOf(options: NotifyOptions): Promise<RunFacts> {
 
 /**
  * `turystack-pipeline notify`: the last step of a run. It posts what the run
- * has to say and never fails it — a project without the secret, Discord
+ * has to say, each notice to its channel, and never fails it — a project
+ * without a channel's secret, Discord
  * down, a report nobody can read: each is a line in the log and nothing
  * more, and no line holds the address.
  */
 export async function notify(options: NotifyOptions): Promise<void> {
-	const webhook = options.environment[WEBHOOK_SECRET]?.trim()
+	const webhookOf = (channel: NoticeChannel) =>
+		options.environment[WEBHOOK_SECRETS[channel]]?.trim()
+	const missing = (channel: NoticeChannel) =>
+		`${WEBHOOK_SECRETS[channel]} is not a secret of this repository: nothing was sent to #${channel}`
+	const channels = EVENT_CHANNELS[options.event]
 
-	if (!webhook) {
-		options.log(
-			`${WEBHOOK_SECRET} is not a secret of this repository: nothing was sent`,
-		)
+	if (!channels.some(webhookOf)) {
+		for (const channel of channels) {
+			options.log(missing(channel))
+		}
 
 		return
 	}
@@ -155,12 +188,19 @@ export async function notify(options: NotifyOptions): Promise<void> {
 
 		// One at a time: Discord shows them in this order.
 		for (const notice of notices) {
+			const webhook = webhookOf(notice.channel)
+
+			if (!webhook) {
+				options.log(missing(notice.channel))
+				continue
+			}
+
 			const problem = await sendNotice(webhook, notice, options)
 
 			options.log(
 				problem
 					? `::warning::the notice was not sent: ${problem}`
-					: `sent: ${notice.title}`,
+					: `sent to #${notice.channel}: ${notice.title}`,
 			)
 		}
 	} catch (error) {

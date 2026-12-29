@@ -29,6 +29,8 @@ let posted: {
 	embeds: Embed[]
 }[]
 let asked: string[]
+/** The channel of each message, by the address it was posted to. */
+let channels: (string | undefined)[]
 /** What Discord answers, one per call; 204 once they are over. */
 let discord: {
 	retryAfter?: string
@@ -39,6 +41,7 @@ let github: Record<string, unknown>
 beforeEach(async () => {
 	posted = []
 	asked = []
+	channels = []
 	discord = []
 	github = {}
 	root = mkdtempSync(join(tmpdir(), 'pipeline-notify-'))
@@ -57,6 +60,7 @@ beforeEach(async () => {
 				}
 
 				posted.push(JSON.parse(body))
+				channels.push(url.split('/').at(-1))
 				response.writeHead(
 					answer.status,
 					answer.retryAfter
@@ -106,7 +110,9 @@ function environment(
 	more: Record<string, string> = {},
 ): Record<string, string> {
 	return {
-		DISCORD_WEBHOOK_URL: `${origin}${SECRET_PATH}`,
+		DISCORD_WEBHOOK_DEPLOYS: `${origin}${SECRET_PATH}/deploys`,
+		DISCORD_WEBHOOK_PIPELINE: `${origin}${SECRET_PATH}/pipeline`,
+		DISCORD_WEBHOOK_PRODUCTION: `${origin}${SECRET_PATH}/production`,
 		GH_TOKEN: 'job-token',
 		GITHUB_API_URL: origin,
 		GITHUB_REF_NAME: 'main',
@@ -209,7 +215,7 @@ describe('notify', () => {
 				),
 			),
 		).toEqual([
-			'sent: PR #42 failed',
+			'sent to #pipeline: PR #42 failed',
 		])
 		expect(field('Failed')).toBe('• Static Checks → Biome')
 		expect(field('Pull request')).toBe(
@@ -242,12 +248,49 @@ describe('notify', () => {
 		expect(
 			await run('main', {
 				...environment({}),
-				DISCORD_WEBHOOK_URL: '',
+				DISCORD_WEBHOOK_PIPELINE: '',
 			}),
 		).toEqual([
-			'DISCORD_WEBHOOK_URL is not a secret of this repository: nothing was sent',
+			'DISCORD_WEBHOOK_PIPELINE is not a secret of this repository: nothing was sent to #pipeline',
 		])
 		expect(posted).toEqual([])
+	})
+
+	it('posts each notice to its own channel, and says which one has no secret', async () => {
+		const version = {
+			GITHUB_REF_NAME: 'v1.2.0',
+		}
+		const smoke = (result: string) =>
+			environment(
+				{
+					deploy: [
+						'Production Deploy · api',
+						'success',
+					],
+					smoke: [
+						'Production E2E Smoke · api',
+						result,
+					],
+				},
+				version,
+			)
+
+		await run('release', smoke('success'))
+		await run('release', smoke('failure'))
+		expect(channels).toEqual([
+			'deploys',
+			'production',
+		])
+
+		const lines = await run('release', {
+			...smoke('failure'),
+			DISCORD_WEBHOOK_PRODUCTION: '',
+		})
+
+		expect(lines).toEqual([
+			'DISCORD_WEBHOOK_PRODUCTION is not a secret of this repository: nothing was sent to #production',
+		])
+		expect(channels).toHaveLength(2)
 	})
 
 	it('never throws and never tells the address when Discord fails', async () => {
@@ -266,11 +309,11 @@ describe('notify', () => {
 			...(await run('main', failed)),
 			...(await run('main', {
 				...failed,
-				DISCORD_WEBHOOK_URL: 'not-an-address/very-secret',
+				DISCORD_WEBHOOK_PIPELINE: 'not-an-address/very-secret',
 			})),
 			...(await run('main', {
 				...failed,
-				DISCORD_WEBHOOK_URL: 'http://127.0.0.1:1/very-secret',
+				DISCORD_WEBHOOK_PIPELINE: 'http://127.0.0.1:1/very-secret',
 			})),
 			...(await run('main', {
 				...failed,
@@ -308,7 +351,7 @@ describe('notify', () => {
 				wait,
 			}),
 		).toEqual([
-			'sent: main is broken',
+			'sent to #pipeline: main is broken',
 		])
 		expect(waited).toEqual([
 			2000,
@@ -376,7 +419,7 @@ describe('notify', () => {
 			)
 
 			expect(await run('main', passed())).toEqual([
-				'sent: main is back to normal',
+				'sent to #pipeline: main is back to normal',
 			])
 			expect(field('Commit')).toBe('abc1234 fix: frete')
 		})
@@ -416,7 +459,7 @@ describe('notify', () => {
 					}),
 				),
 			).toEqual([
-				'sent: main is back to normal',
+				'sent to #pipeline: main is back to normal',
 			])
 		})
 	})
@@ -520,8 +563,8 @@ describe('notify', () => {
 				}),
 			),
 		).toEqual([
-			'sent: The nightly run failed',
-			'sent: Test data was left in production',
+			'sent to #pipeline: The nightly run failed',
+			'sent to #pipeline: Test data was left in production',
 		])
 		expect(field('Failed')).toBe('• Test Sweeper · dev\n• Test Sweeper · stg')
 		expect(embeds()[1]?.fields).toEqual([
@@ -582,7 +625,7 @@ describe('notify', () => {
 				)
 
 			expect(await approval('v1.1.0')).toEqual([
-				'sent: v1.1.0 is waiting for approval',
+				'sent to #deploys: v1.1.0 is waiting for approval',
 			])
 			expect(field('Since the previous version')).toBe(
 				'• fix: freight\n• feat: coupon',
@@ -619,7 +662,7 @@ describe('notify', () => {
 			)
 
 			expect(await run('rollback', values)).toEqual([
-				'sent: Production is back on v1.0.0',
+				'sent to #deploys: Production is back on v1.0.0',
 			])
 			expect(field('From')).toBe(now.slice(0, 7))
 			expect(field('To')).toBe('v1.0.0')
@@ -682,7 +725,7 @@ describe('the command', () => {
 		})
 		expect(await command(args, values)).toEqual({
 			code: 0,
-			output: 'sent: A main está quebrada\n',
+			output: 'sent to #pipeline: A main está quebrada\n',
 		})
 		expect(
 			(

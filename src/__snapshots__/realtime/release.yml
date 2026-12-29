@@ -721,7 +721,7 @@ jobs:
         run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
       - name: Notify Discord
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_AUTHOR: ${{ github.actor }}
         run: pnpm exec turystack-pipeline notify --event approval --locale en
@@ -1480,7 +1480,8 @@ jobs:
           pattern: e2e-smoke-prd-*
       - name: Notify Discord
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
+          DISCORD_WEBHOOK_PRODUCTION: ${{ secrets.DISCORD_WEBHOOK_PRODUCTION }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"staging-deploy-infra":"Staging Deploy · Infra","staging-deploy-database-migration":"Staging Deploy · Database Migration","staging-deploy-app-api":"Staging Deploy · api","staging-deploy-app-auth":"Staging Deploy · auth","staging-deploy-app-backoffice":"Staging Deploy · backoffice","staging-deploy-app-blueprint":"Staging Deploy · blueprint","staging-deploy-app-console":"Staging Deploy · console","staging-deploy-app-customer":"Staging Deploy · customer","staging-deploy-app-workers":"Staging Deploy · workers","staging-record-deployment":"Staging Record Deployment","staging-e2e-smoke-app-api":"Staging E2E Smoke · api","staging-e2e-smoke-app-auth":"Staging E2E Smoke · auth","staging-e2e-smoke-app-backoffice":"Staging E2E Smoke · backoffice","staging-e2e-smoke-app-console":"Staging E2E Smoke · console","staging-e2e-smoke-app-customer":"Staging E2E Smoke · customer","staging-e2e-smoke-app-workers":"Staging E2E Smoke · workers","promote":"Promote","production-deploy-infra":"Production Deploy · Infra","production-deploy-database-migration":"Production Deploy · Database Migration","production-deploy-app-api":"Production Deploy · api","production-deploy-app-auth":"Production Deploy · auth","production-deploy-app-backoffice":"Production Deploy · backoffice","production-deploy-app-blueprint":"Production Deploy · blueprint","production-deploy-app-console":"Production Deploy · console","production-deploy-app-customer":"Production Deploy · customer","production-deploy-app-workers":"Production Deploy · workers","production-record-deployment":"Production Record Deployment","production-e2e-smoke-app-api":"Production E2E Smoke · api","production-e2e-smoke-app-auth":"Production E2E Smoke · auth","production-e2e-smoke-app-backoffice":"Production E2E Smoke · backoffice","production-e2e-smoke-app-console":"Production E2E Smoke · console","production-e2e-smoke-app-customer":"Production E2E Smoke · customer","production-e2e-smoke-app-workers":"Production E2E Smoke · workers"}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}

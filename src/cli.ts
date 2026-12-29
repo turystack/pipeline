@@ -25,8 +25,9 @@ const USAGE = `Usage: turystack-pipeline <command> [--root <dir>]
   affected --base <ref>  list the project folders changed since <ref>, and
                          hand them to the next jobs through GITHUB_OUTPUT
   notify --event <event> --locale <locale>
-                         post what a run has to say to the Discord address
-                         in DISCORD_WEBHOOK_URL; never fails the run`
+                         post what a run has to say to its Discord channel,
+                         by the address in DISCORD_WEBHOOK_PRODUCTION,
+                         _DEPLOYS or _PIPELINE; never fails the run`
 
 async function declaration(root: string): Promise<PipelineDeclaration> {
 	const loaded = await loadDeclaration(root)

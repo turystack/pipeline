@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { discordPayload, listed, type Notice, plain } from './discord.js'
-import { NOTICE_COLORS, NOTICE_LOCALES, NOTICE_TEXTS } from './messages.js'
+import {
+	NOTICE_CHANNELS,
+	NOTICE_COLORS,
+	NOTICE_LOCALES,
+	NOTICE_TEXTS,
+	type NoticeKind,
+} from './messages.js'
 import { type NoticeEvent, noticesOf, type RunFacts } from './notices.js'
+import { EVENT_CHANNELS } from './notify.js'
 
 const job = (name: string, result = 'success', failedStep?: string) => ({
 	failedStep,
@@ -342,6 +349,49 @@ describe('noticesOf', () => {
 	})
 })
 
+describe('the channels', () => {
+	it('get only what the job of the event has the address of', () => {
+		const kinds: Record<NoticeEvent, readonly NoticeKind[]> = {
+			approval: [
+				'approvalPending',
+			],
+			main: [
+				'mainFailed',
+				'mainRecovered',
+			],
+			nightly: [
+				'nightlyFailed',
+				'sweepIncomplete',
+			],
+			'pull-request': [
+				'pullRequestFailed',
+			],
+			release: [
+				'released',
+				'releaseFailed',
+				'releasePartial',
+				'productionUnhealthy',
+			],
+			rollback: [
+				'rolledBack',
+				'rollbackFailed',
+			],
+		}
+
+		expect(Object.values(kinds).flat().sort()).toEqual(
+			Object.keys(NOTICE_CHANNELS).sort(),
+		)
+
+		for (const [event, list] of Object.entries(kinds)) {
+			expect(
+				[
+					...new Set(list.map((kind) => NOTICE_CHANNELS[kind])),
+				].sort(),
+			).toEqual(EVENT_CHANNELS[event as NoticeEvent])
+		}
+	})
+})
+
 describe('the texts', () => {
 	it('exist in every language, for every kind, and differ from one language to the other', () => {
 		const values = {
@@ -397,6 +447,7 @@ describe('discordPayload', () => {
 		)
 		const payload = discordPayload({
 			body: 'x'.repeat(5000),
+			channel: 'pipeline',
 			fields: Array.from(
 				{
 					length: 4,

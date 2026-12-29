@@ -381,7 +381,8 @@ jobs:
         run: pnpm install --no-frozen-lockfile --ignore-scripts --filter "{.}"
       - name: Notify Discord
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_DEPLOYS: ${{ secrets.DISCORD_WEBHOOK_DEPLOYS }}
+          DISCORD_WEBHOOK_PRODUCTION: ${{ secrets.DISCORD_WEBHOOK_PRODUCTION }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"resolve-artifact":"Resolve Artifact","rollback-app-api":"Rollback · api","rollback-app-auth":"Rollback · auth","rollback-app-backoffice":"Rollback · backoffice","rollback-app-blueprint":"Rollback · blueprint","rollback-app-console":"Rollback · console","rollback-app-customer":"Rollback · customer","record-deployment":"Record Deployment"}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}

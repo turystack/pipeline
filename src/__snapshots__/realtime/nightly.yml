@@ -1284,7 +1284,7 @@ jobs:
           pattern: test-sweep-*
       - name: Notify Discord
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_PIPELINE: ${{ secrets.DISCORD_WEBHOOK_PIPELINE }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"setup":"Setup","package-build":"Package Build","dependency-audit":"Dependency Audit","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-app-workers":"Unit Tests · workers","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","e2e-full-app-api":"E2E Full · api","e2e-full-app-auth":"E2E Full · auth","e2e-full-app-backoffice":"E2E Full · backoffice","e2e-full-app-console":"E2E Full · console","e2e-full-app-customer":"E2E Full · customer","e2e-full-app-workers":"E2E Full · workers","infra-drift-dev":"Infra Drift · dev","infra-drift-stg":"Infra Drift · stg","test-sweeper-dev":"Test Sweeper · dev","test-sweeper-stg":"Test Sweeper · stg","test-sweeper-prd":"Test Sweeper · prd"}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}
