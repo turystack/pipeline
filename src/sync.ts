@@ -554,7 +554,8 @@ async function e2eScriptProblems(
 			)
 		}
 
-		if (!declared && present.length > 0) {
+		// A `next` app cannot declare them, so there is no flag to remove.
+		if (!declared && app.kind !== 'next' && present.length > 0) {
 			problems.push(
 				`${directory}: has ${present.join(' and ')}, but pipeline/pipeline.ts declares e2eTests: false, so no stage runs them — remove e2eTests: false`,
 			)

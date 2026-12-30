@@ -128,12 +128,39 @@ type Piece = {
 	timeoutMinutes?: number
 }
 
+/** An app Amplify builds: its deploy asks for the commit and waits for the build. */
+function amplifyPiece(options: {
+	app: string
+	command: string
+	group: string
+	name: string
+}): Piece {
+	return {
+		app: options.app,
+		command: (stage, sha) => [
+			{
+				name: options.name,
+				run: `pnpm exec turystack-infra ${options.command} --stage ${stage} --sha ${sha}`,
+			},
+		],
+		// The commit to build is one value per app and stage: a second deploy
+		// setting it mid-build would have the first build its commit.
+		concurrency: (stage) => ({
+			'cancel-in-progress': false,
+			group: `${options.group}-${stage}`,
+		}),
+		id: `app-${options.app}`,
+		// The command's own wait for Amplify, and the job's setup.
+		timeoutMinutes: BLUEPRINT_BUILD_TIMEOUT_MINUTES + 10,
+	}
+}
+
 /**
  * Every piece of a stage after the API, which run side by side: the
- * workers, each site and the blueprint. A piece takes the artifact of one
- * commit and never builds it — but the blueprint, which Amplify builds
- * from that commit (it deploys no SSR app it did not build), its job
- * waiting for the build.
+ * workers, each site, the blueprint and each page. A piece takes the artifact
+ * of one commit and never builds it — but the blueprint and the pages, which
+ * Amplify builds from that commit (it deploys no SSR app it did not build),
+ * their jobs waiting for the build.
  */
 export function pieces(infra: InfraDeclaration): Piece[] {
 	const sites = Object.values(infra.sites)
@@ -176,26 +203,22 @@ export function pieces(infra: InfraDeclaration): Piece[] {
 		})),
 		...(infra.blueprint
 			? [
-					{
+					amplifyPiece({
 						app: infra.blueprint.app,
-						command: (stage: string, sha: string) => [
-							{
-								name: 'Deploy Blueprint',
-								run: `pnpm exec turystack-infra deploy-blueprint --stage ${stage} --sha ${sha}`,
-							},
-						],
-						// The branch's BLUEPRINT_COMMIT is one value per stage: a second
-						// deploy setting it mid-build would have the first build its commit.
-						concurrency: (stage: string) => ({
-							'cancel-in-progress': false,
-							group: `blueprint-${stage}`,
-						}),
-						id: `app-${infra.blueprint.app}`,
-						// The command's own wait for Amplify, and the job's setup.
-						timeoutMinutes: BLUEPRINT_BUILD_TIMEOUT_MINUTES + 10,
-					},
+						command: 'deploy-blueprint',
+						group: 'blueprint',
+						name: 'Deploy Blueprint',
+					}),
 				]
 			: []),
+		...Object.entries(infra.pages ?? {}).map(([page, { app }]) =>
+			amplifyPiece({
+				app,
+				command: `deploy-page --page ${page}`,
+				group: `page-${page}`,
+				name: 'Deploy Page',
+			}),
+		),
 	].sort((left, right) => left.app.localeCompare(right.app))
 }
 
@@ -249,7 +272,7 @@ function migrationSteps(
 /**
  * The deploy of one stage, in the order of roadmap 29: `Deploy · Infra` →
  * `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) →
- * the workers, each site and the blueprint side by side → `Record
+ * the workers, each site, the blueprint and each page side by side → `Record
  * Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite,
  * side by side. Every job checks out the commit, assumes the stage's role,
  * and moves artifacts built once — none builds an app.
@@ -456,7 +479,7 @@ export function stageEnvironment(
  * stage deploys those bytes: the API's image in the registry — and its
  * functions' bundles, when a stage runs it as them — the rest as a
  * tarball in the artifacts bucket under the commit's sha — nothing of the
- * blueprint, which Amplify builds per stage.
+ * blueprint nor of a page, which Amplify builds per stage.
  */
 export function storeArtifactSteps(
 	infra: InfraDeclaration,
@@ -494,7 +517,7 @@ export function storeArtifactSteps(
 		]
 	}
 
-	// Amplify builds the blueprint itself from the commit, and an app that is
+	// Amplify builds the blueprint and the pages itself from the commit, and an app that is
 	// off is deployed nowhere: their App Build only proves the commit builds.
 	const isSite = deployedApps(infra).some(
 		(entry) => entry.app === app && entry.kind === 'site',

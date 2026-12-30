@@ -34,7 +34,7 @@ const PREVIOUS = '${{ needs.resolve-artifact.outputs.sha }}'
  * `.github/workflows/rollback.yml`: by hand, for one stage. It finds the
  * commit deployed before the current one in the stage's record and
  * redeploys its artifacts, piece by piece — the API on that image, each
- * site, the workers, the blueprint — without building anything. The
+ * site, the workers, the blueprint, each page — without building anything. The
  * migrations stay: they only go forward and every one is compatible with
  * the API before it (expand/contract).
  */

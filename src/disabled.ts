@@ -37,6 +37,14 @@ export function everyApp(infra: InfraDeclaration): InfraDeclaration {
 		...(infra.blueprint && {
 			blueprint: turn(infra.blueprint),
 		}),
+		...(infra.pages && {
+			pages: Object.fromEntries(
+				Object.entries(infra.pages).map(([name, page]) => [
+					name,
+					turn(page),
+				]),
+			),
+		}),
 		sites: Object.fromEntries(
 			Object.entries(infra.sites).map(([name, site]) => [
 				name,

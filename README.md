@@ -45,6 +45,7 @@ export default definePipeline({
     { kind: 'api', name: 'api' },
     { kind: 'spa', name: 'console' },
     { kind: 'docs', name: 'blueprint' },
+    { kind: 'next', name: 'landing' },
   ],
   baseBranch: 'main',
   domains: [{ name: 'iam' }, { name: 'order' }],
@@ -180,6 +181,11 @@ turystack-pipeline lint --base origin/main
   workflow it writes `projects=<json>` to
   `GITHUB_OUTPUT`.
 
+An app of kind `next` is a Next.js app Amplify builds, one of `pages` in
+`infra/infra.ts`: `apps/<name>`, unit tests (unless `unitTests: false`) and the
+build in the pull request, a deploy and a rollback of its own. It has no E2E
+suite here — those jobs read the API — so `e2eTests: true` is refused.
+
 An app of kind `api`, `spa` or `workers` has an E2E suite against a stage
 unless it is declared with `e2eTests: false` (a `docs` app has none unless
 declared `e2eTests: true`): `test:smoke`, which E2E Smoke runs after every
@@ -254,7 +260,7 @@ With `infra/infra.ts` — the declaration of `@turystack/infra` — the
 generator also writes the four deploy workflows, and the Pull Request gains
 **Infra Preview** and an **Infra Sync** step. The pipeline reads where each
 app goes from that file instead of keeping a copy; `check` fails when an app
-of kind `api`, `spa`, `docs` or `workers` has no entry there, an entry
+of kind `api`, `spa`, `docs`, `next` or `workers` has no entry there, an entry
 deploys an app the pipeline does not declare, declares as another kind or has
 with `enabled: false`, or
 a repository with deployable apps has no `infra/infra.ts` at all
@@ -278,10 +284,10 @@ stage passes `--stage`.
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `pull-request.yml` | a pull request | the table above · `Infra Preview` (comments `turystack-infra preview` and `nestjs-events diff` on the pull request; the only job with `pull-requests: write`; skipped for forks) |
-| `main.yml` | a push to the base branch | the checks of the affected projects · `App Build · <app>` for **every** deployable app, storing its artifact under the commit's sha, once (the API's image in ECR, immutable tags, and with `runtime: 'serverless'` in any stage its functions, cut by `nestjs-serverless build`; the rest in the artifacts bucket, written with `If-None-Match` — a second build of the commit fails instead of replacing it; the blueprint's build only proves it builds, with no role) · `Deploy · Infra` → `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) → `Deploy · <workers>` (with `realtime`, then the authorizer: `deploy-realtime` from the same workers artifact — until it runs every connect is refused) ∥ `Deploy · <site>` ∥ `Deploy · <blueprint>` (Amplify builds the run's commit; the job waits up to 50 minutes) → `Record Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite, side by side (in `dev-tests`, under the test role), all in `dev` |
-| `release.yml` | by hand, with a version (see "A Release") | `Resolve Version` · the same deploy into each stage of the project's own (`Qa …`), one after the other, then into `stg` (`Staging …`), and, once every staging smoke passed, into `prd` (`Production …`). Nothing of the web is built: the artifacts of the version's commit are promoted — but the blueprint, which Amplify builds from that commit in each stage, and each native app, built for `stg` and `prd` from that commit (see "Native apps") |
+| `main.yml` | a push to the base branch | the checks of the affected projects · `App Build · <app>` for **every** deployable app, storing its artifact under the commit's sha, once (the API's image in ECR, immutable tags, and with `runtime: 'serverless'` in any stage its functions, cut by `nestjs-serverless build`; the rest in the artifacts bucket, written with `If-None-Match` — a second build of the commit fails instead of replacing it; the blueprint's and a page's build only proves it builds, with no role) · `Deploy · Infra` → `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) → `Deploy · <workers>` (with `realtime`, then the authorizer: `deploy-realtime` from the same workers artifact — until it runs every connect is refused) ∥ `Deploy · <site>` ∥ `Deploy · <blueprint>` ∥ `Deploy · <page>` (Amplify builds the run's commit; each job waits up to 50 minutes) → `Record Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite, side by side (in `dev-tests`, under the test role), all in `dev` |
+| `release.yml` | by hand, with a version (see "A Release") | `Resolve Version` · the same deploy into each stage of the project's own (`Qa …`), one after the other, then into `stg` (`Staging …`), and, once every staging smoke passed, into `prd` (`Production …`). Nothing of the web is built: the artifacts of the version's commit are promoted — but the blueprint and the pages, which Amplify builds from that commit in each stage, and each native app, built for `stg` and `prd` from that commit (see "Native apps") |
 | `nightly.yml` | 05:00 UTC, or by hand from the base branch | every project whether it changed or not: `Dependency Audit`, `Unit Tests · <project>`, `E2E Tests · <app>` of the API and each site, every case on the local target, `E2E Full · <app>` of every app with an E2E suite against `dev`, `Infra Drift · dev/stg` (deploy role), `Test Sweeper · dev/stg/prd` (test role), `Nightly Result` |
-| `rollback.yml` | by hand, with a stage (a fixed choice) | `Resolve Artifact` (the deploy before the current one) → `Rollback · <piece>` for the API, each site, the workers (and the realtime authorizer, with `realtime`) and the blueprint, from that commit's artifacts (the blueprint: Amplify builds that commit) → `Record Deployment --rollback` |
+| `rollback.yml` | by hand, with a stage (a fixed choice) | `Resolve Artifact` (the deploy before the current one) → `Rollback · <piece>` for the API, each site, the workers (and the realtime authorizer, with `realtime`) the blueprint and each page, from that commit's artifacts (these two: Amplify builds that commit) → `Record Deployment --rollback` |
 
 ### A Release
 

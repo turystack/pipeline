@@ -53,7 +53,8 @@ const PUSHED_FROM = '${{ github.event.before }}'
  * The checks run for the affected projects, as in a pull request. `App Build`
  * runs for every deployable app whatever changed, and keeps what it built
  * under the commit's sha — the API's image, each other app's tarball; the
- * blueprint's build only proves it builds, Amplify building it per stage — so
+ * blueprint's and a page's build only proves it builds, Amplify building them
+ * per stage — so
  * every commit of the branch has its whole set of artifacts, and the
  * Release and the Rollback promote them as they are. The deploy then moves
  * those artifacts; no deploy job builds.
@@ -75,7 +76,7 @@ export function renderMain(
 
 	for (const app of builds) {
 		const store = storeArtifactSteps(infra, app.name, COMMIT_SHA)
-		// A build that keeps nothing (the blueprint's) reaches no account.
+		// A build that keeps nothing (the blueprint's, a page's) reaches no account.
 		const keeps = store.length > 0
 		const arm64 =
 			infra.api?.app === app.name && apiArchitecture(infra) === 'arm64'

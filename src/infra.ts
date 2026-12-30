@@ -56,13 +56,14 @@ export async function loadInfraDeclaration(
 const DEPLOYED_BY: Partial<Record<AppKind, string>> = {
 	api: 'api: service({ … })',
 	docs: 'blueprint: amplify({ … })',
+	next: 'pages: { <name>: amplify({ … }) }',
 	spa: 'sites: { <name>: site({ … }) }',
 	workers: 'workers: workers({ … })',
 }
 
 type InfraApp = {
 	enabled: boolean
-	/** The entry as a person finds it in the file: `blueprint`, `sites.console`. */
+	/** The entry as a person finds it in the file: `blueprint`, `sites.console`, `pages.landing`. */
 	entry: string
 	kind: AppKind
 }
@@ -96,6 +97,11 @@ function infraApps(infra: InfraDeclaration): Map<string, InfraApp> {
 	}
 
 	add('blueprint', 'docs', infra.blueprint)
+
+	for (const [name, page] of Object.entries(infra.pages ?? {})) {
+		add(`pages.${name}`, 'next', page)
+	}
+
 	add('workers', 'workers', infra.workers)
 
 	return apps
@@ -133,6 +139,14 @@ export function deployedInfra(
 		}),
 		...(infra.blueprint && {
 			blueprint: turn(infra.blueprint),
+		}),
+		...(infra.pages && {
+			pages: Object.fromEntries(
+				Object.entries(infra.pages).map(([name, page]) => [
+					name,
+					turn(page),
+				]),
+			),
 		}),
 		sites: Object.fromEntries(
 			Object.entries(infra.sites).map(([name, site]) => [

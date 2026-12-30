@@ -10,20 +10,30 @@ import { NOTICE_LOCALES, type NoticeLocale } from './notify/messages.js'
  * - `workers` — the Lambda handlers: unit tests, a build. Deployed by SST.
  * - `spa` — a Vite app: unit tests, a build. Deployed to S3 and CloudFront.
  * - `docs` — the blueprint: a build. Deployed to Amplify.
+ * - `next` — a Next.js app with a server, one of the infra's `pages`: unit
+ *   tests, a build. Deployed to Amplify.
  *
- * Where each of these four goes is `infra/infra.ts`'s to say.
+ * Where each of these five goes is `infra/infra.ts`'s to say.
  * - `ios`, `android` — a native app (roadmap 29, §3): its jobs run on a
  *   macOS runner (iOS) or a Linux one (Android), only when the app or the
  *   contract it reads changed; Main signs its release and stores it in the
  *   mobile artifacts bucket. `infra/infra.ts` deploys none.
  */
-export type AppKind = 'android' | 'api' | 'docs' | 'ios' | 'spa' | 'workers'
+export type AppKind =
+	| 'android'
+	| 'api'
+	| 'docs'
+	| 'ios'
+	| 'next'
+	| 'spa'
+	| 'workers'
 
 export const APP_KINDS: readonly AppKind[] = [
 	'android',
 	'api',
 	'docs',
 	'ios',
+	'next',
 	'spa',
 	'workers',
 ]
@@ -32,6 +42,7 @@ export const APP_KINDS: readonly AppKind[] = [
 const WEB_KINDS: readonly AppKind[] = [
 	'api',
 	'docs',
+	'next',
 	'spa',
 	'workers',
 ]
@@ -55,7 +66,8 @@ export type PipelineApp = {
 	 * `package.json`. Defaults to true for `api`, `spa` and `workers`, false
 	 * for `docs`; `turystack-pipeline check` fails when the scripts and this
 	 * flag disagree. A native app has none (roadmap 29, §3: the mobile E2E
-	 * comes later), so `true` there is refused.
+	 * comes later) and neither has a `next` one, whose suite would read an API
+	 * it may not have, so `true` there is refused.
 	 */
 	e2eTests?: boolean
 	/**
@@ -435,6 +447,12 @@ export function declarationProblems(declaration: unknown): string[] {
 			if (!native && identifier !== undefined) {
 				problems.push(
 					`apps: ${app?.name} (${app?.kind}) has an identifier — only a native app has one`,
+				)
+			}
+
+			if (flag === true && app?.kind === 'next') {
+				problems.push(
+					`apps: ${app?.name} (next) is declared with e2eTests — the E2E jobs run a suite against the API, which a page has none of; remove e2eTests`,
 				)
 			}
 

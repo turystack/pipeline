@@ -109,7 +109,7 @@ describe('declarationProblems', () => {
 			'apps: api is declared twice',
 			'domains: expected a list',
 			'packages: "Web UI" is not a folder name (lowercase, digits and dashes)',
-			'apps: api has kind "lambda" — one of android, api, docs, ios, spa, workers',
+			'apps: api has kind "lambda" — one of android, api, docs, ios, next, spa, workers',
 			'services: mysql is not a service the jobs know',
 			'services: postgres needs an image tag, got ""',
 		])
