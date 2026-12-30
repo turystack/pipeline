@@ -1777,7 +1777,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/api^..." run --if-present build
+        run: pnpm --filter "{./apps/api}^..." run --if-present build
       - name: Read Stage Environment
         run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
       - name: E2E Smoke
@@ -1824,7 +1824,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/auth^..." run --if-present build
+        run: pnpm --filter "{./apps/auth}^..." run --if-present build
       - name: Install Browsers
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/auth
@@ -1874,7 +1874,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/backoffice^..." run --if-present build
+        run: pnpm --filter "{./apps/backoffice}^..." run --if-present build
       - name: Install Browsers
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/backoffice
@@ -1924,7 +1924,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/console^..." run --if-present build
+        run: pnpm --filter "{./apps/console}^..." run --if-present build
       - name: Install Browsers
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/console
@@ -1974,7 +1974,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/customer^..." run --if-present build
+        run: pnpm --filter "{./apps/customer}^..." run --if-present build
       - name: Install Browsers
         run: pnpm exec playwright install --with-deps chromium
         working-directory: apps/customer
@@ -2024,7 +2024,7 @@ jobs:
           aws-region: us-east-1
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-tests'
       - name: Build Packages
-        run: pnpm --filter "./apps/workers^..." run --if-present build
+        run: pnpm --filter "{./apps/workers}^..." run --if-present build
       - name: Read Stage Environment
         run: pnpm exec turystack-infra env --stage dev --keys API_URL,TEST_API_KEY,AUTH_APP_URL,BACKOFFICE_ORIGIN,CONSOLE_ORIGIN,CUSTOMER_ORIGIN
       - name: E2E Smoke

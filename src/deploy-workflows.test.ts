@@ -1261,7 +1261,7 @@ describe('E2E for every app with a suite', () => {
 			})
 			expect(runs(job)).toEqual([
 				'pnpm install --frozen-lockfile',
-				`pnpm --filter "./apps/${app}^..." run --if-present build`,
+				`pnpm --filter "{./apps/${app}}^..." run --if-present build`,
 				...(WEB_SUITES.includes(app)
 					? [
 							'pnpm exec playwright install --with-deps chromium',

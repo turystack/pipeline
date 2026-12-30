@@ -58,7 +58,7 @@ export function e2eSteps(options: {
 	return [
 		{
 			name: 'Build Packages',
-			run: `pnpm --filter "./${app.directory}^..." run --if-present build`,
+			run: `pnpm --filter "{./${app.directory}}^..." run --if-present build`,
 		},
 		...(e2eRunsInBrowser(options.declaration, app)
 			? [
