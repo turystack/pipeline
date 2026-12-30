@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@turystack/infra':
-        specifier: ^2.3.0
-        version: 2.3.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
+        specifier: ^2.8.0
+        version: 2.8.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
     devDependencies:
       '@biomejs/biome':
         specifier: 2.5.4
@@ -329,6 +329,9 @@ packages:
   '@pulumi/aws@7.54.0':
     resolution: {integrity: sha512-0asX0tYqnQFztv8k3kylli5ejXXXdttY0aVlVJ5CznEhecnQmE9Nt/XZjs/+4z5MXR7OYIdtomwwjPMt1+J8mw==}
 
+  '@pulumi/cloudflare@6.25.0':
+    resolution: {integrity: sha512-5hhE7GqskZD0gXAPpFehRDiJlFE6DBhjrb2b2YdpUEPtt2hsOgITtWG5qg4CpX6UNcqkyjyZCumbgQ0REngtZw==}
+
   '@pulumi/pulumi@3.274.1':
     resolution: {integrity: sha512-L9WHM4W7y9BmGwTZ0n5yUEVo7zhb6BXocNFPv3VtwEH3DZUzJ6N+VTiLvo1HbSMnZJJVS0jFL4zMmOm80Lbzeg==}
     engines: {node: '>=22'}
@@ -452,10 +455,15 @@ packages:
   '@tokenizer/token@1.0.0':
     resolution: {integrity: sha512-Tjk9lFJpKHumVDx+AnOG4JZcdIiD2gbuJxDxaaS+5RJc3uM7vlxrH8UxTMehO1wg6JARkcohRqaECQ3vyw39gw==}
 
-  '@turystack/infra@2.3.0':
-    resolution: {integrity: sha512-vi8RRKmSuaWTe59fOgFM6fUf1zZn65t1NNrpis1foC7eTXYyctk81IUpRd9nAv9za2V4rlli+xEFXS8WcoqtBw==}
+  '@turystack/infra@2.8.0':
+    resolution: {integrity: sha512-wd40cqEIP15aYtZu3BMWnqBKmDpGzhQv2Y/7tstWyoIBKdDCvD6foLvKyq80QcrStRhwQ+sVZVm99lNEFgF9FA==}
     engines: {node: '>=22.18'}
     hasBin: true
+    peerDependencies:
+      wrangler: ^4.0.0
+    peerDependenciesMeta:
+      wrangler:
+        optional: true
 
   '@turystack/nestjs-config@1.1.0':
     resolution: {integrity: sha512-zRUIH2nBAIYPjUuhJqFZEuPVF5AzACEGZnS/4COJgJPTqFYIUAqacdCgZf88lFWlYqijhAPViK+Y9pTB6FWF7w==}
@@ -1520,6 +1528,14 @@ snapshots:
       - ts-node
       - typescript
 
+  '@pulumi/cloudflare@6.25.0(typescript@7.1.2)':
+    dependencies:
+      '@pulumi/pulumi': 3.274.1(typescript@7.1.2)
+    transitivePeerDependencies:
+      - supports-color
+      - ts-node
+      - typescript
+
   '@pulumi/pulumi@3.274.1(typescript@7.1.2)':
     dependencies:
       '@grpc/grpc-js': 1.14.7
@@ -1622,9 +1638,10 @@ snapshots:
 
   '@tokenizer/token@1.0.0': {}
 
-  '@turystack/infra@2.3.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
+  '@turystack/infra@2.8.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
     dependencies:
       '@pulumi/aws': 7.54.0(typescript@7.1.2)
+      '@pulumi/cloudflare': 6.25.0(typescript@7.1.2)
       '@pulumi/pulumi': 3.274.1(typescript@7.1.2)
       '@pulumi/random': 4.21.6(typescript@7.1.2)
       '@turystack/nestjs-config': 1.1.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(vitest@4.1.12)(zod@4.6.7)

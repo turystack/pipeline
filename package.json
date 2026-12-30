@@ -49,7 +49,7 @@
 		"url": "https://github.com/turystack/pipeline.git"
 	},
 	"dependencies": {
-		"@turystack/infra": "^2.3.0"
+		"@turystack/infra": "^2.8.0"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.4",
