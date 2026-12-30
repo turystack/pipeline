@@ -197,7 +197,10 @@ export type PipelineDeclaration = {
 		locale?: NoticeLocale
 	}
 	packages: readonly PipelinePackage[]
-	/** The pnpm major the jobs install with. */
+	/**
+	 * The pnpm the jobs install with: exact (`'10.34.10'`), so a release of
+	 * pnpm never reaches a run by itself, or a major (`'10'`), the newest of it.
+	 */
 	pnpm: string
 	/** The repository's name. */
 	project: string
@@ -286,6 +289,9 @@ const PROJECT_NAME = /^[a-z][a-z0-9-]*$/
 /** A domain's folder: the one that joins the others opens with `~` (`~orchestration`). */
 const DOMAIN_FOLDER = /^~?[a-z][a-z0-9-]*$/
 const MAJOR = /^[0-9]+$/
+
+/** An exact version keeps a release of pnpm out of a run; a major takes the newest. */
+const PNPM_VERSION = /^[0-9]+(\.[0-9]+\.[0-9]+)?$/
 const VARIABLE_NAME = /^[A-Z][A-Z0-9_]*$/
 const IMAGE_TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
@@ -318,7 +324,7 @@ export function declarationProblems(declaration: unknown): string[] {
 
 	text('project', PROJECT_NAME, "a lowercase name ('acme')")
 	text('node', MAJOR, "a major version ('24')")
-	text('pnpm', MAJOR, "a major version ('10')")
+	text('pnpm', PNPM_VERSION, "a version ('10.34.10'), or a major one ('10')")
 	text('baseBranch', BRANCH, "a branch name ('main')")
 
 	const names = (

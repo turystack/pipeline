@@ -443,6 +443,8 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/stg-acme-deploy'
       - name: Download Workers Artifact
         run: pnpm exec turystack-infra artifact download --app workers --sha ${{ needs.resolve-version.outputs.sha }} --to .
+      - name: Release Stale Lock
+        run: pnpm exec turystack-infra release-lock --stage stg
       - name: Deploy Workers
         run: pnpm --filter ./apps/workers exec nestjs-events deploy --stage stg --no-build
       - name: Deploy Realtime
@@ -1171,6 +1173,8 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/prd-acme-deploy'
       - name: Download Workers Artifact
         run: pnpm exec turystack-infra artifact download --app workers --sha ${{ needs.resolve-version.outputs.sha }} --to .
+      - name: Release Stale Lock
+        run: pnpm exec turystack-infra release-lock --stage prd
       - name: Deploy Workers
         run: pnpm --filter ./apps/workers exec nestjs-events deploy --stage prd --no-build
       - name: Deploy Realtime

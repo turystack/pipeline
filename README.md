@@ -51,7 +51,7 @@ export default definePipeline({
   domains: [{ name: 'iam' }, { name: 'order' }],
   node: '24',
   packages: [{ name: 'web-ui' }, { name: 'theme', unitTests: false }],
-  pnpm: '10',
+  pnpm: '10.34.10', // exact: with '10' a run takes the newest, published a minute ago or not
   project: 'acme',
   services: { postgres: '16-alpine' },
 })
@@ -314,6 +314,10 @@ as one command the step is `Run Migration`.
 `Deploy · Database Seed` runs the API's `seed` between the migration and the
 API, so the new version starts with the records it needs. A project without
 `seed` in `infra/infra.ts` has no such job.
+
+Before `Deploy Workers`, `Release Stale Lock` frees the lock SST leaves when the
+machine of an earlier deploy dies in the middle. One still within a deploy's
+time stops the job, which says whose it is.
 
 Deploys never cross, and a Rollback never waits. Main holds the group
 `deploy-dev`, a Rollback `deploy-<stage>` (a Rollback of `dev` waits for

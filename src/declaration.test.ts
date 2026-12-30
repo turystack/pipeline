@@ -247,4 +247,18 @@ describe('the declaration helpers', () => {
 			'packages/web-ui',
 		])
 	})
+
+	it('takes an exact pnpm or its major, and nothing between', () => {
+		const withPnpm = (pnpm: string) =>
+			declarationProblems({
+				...ACME,
+				pnpm,
+			})
+
+		expect(withPnpm('10')).toEqual([])
+		expect(withPnpm('10.34.10')).toEqual([])
+		expect(withPnpm('10.34')).toEqual([
+			"pnpm: expected a version ('10.34.10'), or a major one ('10'), got \"10.34\"",
+		])
+	})
 })

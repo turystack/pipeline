@@ -1008,6 +1008,7 @@ describe('workers', () => {
 		expect(runs(main.jobs['deploy-app-workers'])).toEqual([
 			'pnpm install --frozen-lockfile',
 			'pnpm exec turystack-infra artifact download --app workers --sha ${{ github.sha }} --to .',
+			'pnpm exec turystack-infra release-lock --stage dev',
 			'pnpm --filter ./apps/workers exec nestjs-events deploy --stage dev --no-build',
 		])
 		expect(main.jobs['deploy-app-workers']?.needs).toEqual([
@@ -1068,6 +1069,7 @@ describe('realtime', () => {
 		expect(runs(main.jobs['deploy-app-workers'])).toEqual([
 			'pnpm install --frozen-lockfile',
 			'pnpm exec turystack-infra artifact download --app workers --sha ${{ github.sha }} --to .',
+			'pnpm exec turystack-infra release-lock --stage dev',
 			'pnpm --filter ./apps/workers exec nestjs-events deploy --stage dev --no-build',
 			'pnpm exec turystack-infra deploy-realtime --stage dev --sha ${{ github.sha }}',
 		])

@@ -178,6 +178,11 @@ export function pieces(infra: InfraDeclaration): Piece[] {
 								run: `pnpm exec turystack-infra artifact download --app ${infra.workers?.app} --sha ${sha} --to .`,
 							},
 							{
+								// SST's, left when the machine of an earlier deploy died.
+								name: 'Release Stale Lock',
+								run: `pnpm exec turystack-infra release-lock --stage ${stage}`,
+							},
+							{
 								name: 'Deploy Workers',
 								run: `pnpm --filter ./apps/${infra.workers?.app} exec nestjs-events deploy --stage ${stage} --no-build`,
 							},

@@ -1700,6 +1700,8 @@ jobs:
           role-to-assume: 'arn:aws:iam::${{ vars.AWS_ACCOUNT }}:role/dev-acme-deploy'
       - name: Download Workers Artifact
         run: pnpm exec turystack-infra artifact download --app workers --sha ${{ github.sha }} --to .
+      - name: Release Stale Lock
+        run: pnpm exec turystack-infra release-lock --stage dev
       - name: Deploy Workers
         run: pnpm --filter ./apps/workers exec nestjs-events deploy --stage dev --no-build
       - name: Deploy Realtime

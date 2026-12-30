@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@turystack/infra':
-        specifier: ^2.8.0
-        version: 2.8.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
+        specifier: ^2.9.0
+        version: 2.9.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)
     devDependencies:
       '@biomejs/biome':
         specifier: 2.5.4
@@ -455,8 +455,8 @@ packages:
   '@tokenizer/token@1.0.0':
     resolution: {integrity: sha512-Tjk9lFJpKHumVDx+AnOG4JZcdIiD2gbuJxDxaaS+5RJc3uM7vlxrH8UxTMehO1wg6JARkcohRqaECQ3vyw39gw==}
 
-  '@turystack/infra@2.8.0':
-    resolution: {integrity: sha512-wd40cqEIP15aYtZu3BMWnqBKmDpGzhQv2Y/7tstWyoIBKdDCvD6foLvKyq80QcrStRhwQ+sVZVm99lNEFgF9FA==}
+  '@turystack/infra@2.9.0':
+    resolution: {integrity: sha512-EiopKhNqbgUNQWfcnuTnuDfahucEO6y2LBMDmb8MAqLAXB7/TLFF9TPzSts1grrZ/O015PbNIA+i7HRjh9CPHQ==}
     engines: {node: '>=22.18'}
     hasBin: true
     peerDependencies:
@@ -1638,7 +1638,7 @@ snapshots:
 
   '@tokenizer/token@1.0.0': {}
 
-  '@turystack/infra@2.8.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
+  '@turystack/infra@2.9.0(@nestjs/common@11.2.15(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(typescript@7.1.2)(vitest@4.1.12)(zod@4.6.7)':
     dependencies:
       '@pulumi/aws': 7.54.0(typescript@7.1.2)
       '@pulumi/cloudflare': 6.25.0(typescript@7.1.2)
