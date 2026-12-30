@@ -223,10 +223,15 @@ export function packageBuildJob(
 	})
 }
 
-/** `Static Checks`: Biome · Typecheck · Contract Sync · Pipeline Sync · Infra Sync. */
+/**
+ * `Static Checks`: Biome · Typecheck · Contract Sync · Pipeline Sync · Infra
+ * Sync. Biome reads the files changed since `base`, the same commit the
+ * affected projects are measured from.
+ */
 export function staticChecksJob(
 	declaration: PipelineDeclaration,
 	infra: InfraDeclaration | undefined,
+	base = `origin/${declaration.baseBranch}`,
 ): YamlMap {
 	const api = declaration.apps.find((app) => app.kind === 'api')
 
@@ -236,11 +241,13 @@ export function staticChecksJob(
 			'package-build',
 		],
 		steps: [
-			...setupSteps(declaration),
+			...setupSteps(declaration, {
+				history: true,
+			}),
 			downloadPackageBuild(),
 			{
 				name: 'Biome',
-				run: 'pnpm check',
+				run: `pnpm exec turystack-pipeline lint --base ${base}`,
 			},
 			{
 				name: 'Typecheck',
@@ -595,7 +602,7 @@ export function checkJobs(
 	jobs['package-build'] = packageBuildJob(declaration, [
 		AFFECTED,
 	])
-	jobs['static-checks'] = check(staticChecksJob(declaration, infra))
+	jobs['static-checks'] = check(staticChecksJob(declaration, infra, base))
 	jobs['pattern-gates'] = check(patternGatesJob(declaration))
 
 	for (const unit of unitTargets) {

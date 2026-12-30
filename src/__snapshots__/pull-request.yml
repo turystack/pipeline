@@ -110,6 +110,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -126,7 +128,7 @@ jobs:
         with:
           name: package-build
       - name: Biome
-        run: pnpm check
+        run: pnpm exec turystack-pipeline lint --base origin/main
       - name: Typecheck
         timeout-minutes: 40
         run: pnpm typecheck

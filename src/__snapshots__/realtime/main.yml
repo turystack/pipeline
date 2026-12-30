@@ -110,6 +110,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install Pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -126,7 +128,7 @@ jobs:
         with:
           name: package-build
       - name: Biome
-        run: pnpm check
+        run: pnpm exec turystack-pipeline lint --base ${{ github.event.before }}
       - name: Typecheck
         timeout-minutes: 40
         run: pnpm typecheck
@@ -985,7 +987,7 @@ jobs:
       - e2e-tests-app-customer
     environment: dev
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -2110,7 +2112,7 @@ jobs:
           DISCORD_WEBHOOK_PIPELINE: ${{ secrets.DISCORD_WEBHOOK_PIPELINE }}
           GH_TOKEN: ${{ github.token }}
           NOTICE_JOB_NAMES: '{"setup":"Setup","affected-projects":"Affected Projects","package-build":"Package Build","static-checks":"Static Checks","pattern-gates":"Pattern Gates","unit-tests-app-api":"Unit Tests · api","unit-tests-app-auth":"Unit Tests · auth","unit-tests-app-backoffice":"Unit Tests · backoffice","unit-tests-app-console":"Unit Tests · console","unit-tests-app-customer":"Unit Tests · customer","unit-tests-app-workers":"Unit Tests · workers","unit-tests-domain-iam":"Unit Tests · iam","unit-tests-package-oauth-clients":"Unit Tests · oauth-clients","unit-tests-package-web-ui":"Unit Tests · web-ui","e2e-tests-app-api":"E2E Tests · api","e2e-tests-app-auth":"E2E Tests · auth","e2e-tests-app-backoffice":"E2E Tests · backoffice","e2e-tests-app-console":"E2E Tests · console","e2e-tests-app-customer":"E2E Tests · customer","app-build-app-api":"App Build · api","app-build-app-auth":"App Build · auth","app-build-app-backoffice":"App Build · backoffice","app-build-app-blueprint":"App Build · blueprint","app-build-app-console":"App Build · console","app-build-app-customer":"App Build · customer","app-build-app-workers":"App Build · workers","deploy-infra":"Deploy · Infra","deploy-database-migration":"Deploy · Database Migration","deploy-app-api":"Deploy · api","deploy-app-auth":"Deploy · auth","deploy-app-backoffice":"Deploy · backoffice","deploy-app-blueprint":"Deploy · blueprint","deploy-app-console":"Deploy · console","deploy-app-customer":"Deploy · customer","deploy-app-workers":"Deploy · workers","record-deployment":"Record Deployment","e2e-smoke-app-api":"E2E Smoke · api","e2e-smoke-app-auth":"E2E Smoke · auth","e2e-smoke-app-backoffice":"E2E Smoke · backoffice","e2e-smoke-app-console":"E2E Smoke · console","e2e-smoke-app-customer":"E2E Smoke · customer","e2e-smoke-app-workers":"E2E Smoke · workers"}'
-          NOTICE_JOB_TIMEOUTS: '{"Setup":15,"Affected Projects":15,"Package Build":15,"Static Checks":55,"Pattern Gates":55,"Unit Tests · api":55,"Unit Tests · auth":55,"Unit Tests · backoffice":55,"Unit Tests · console":55,"Unit Tests · customer":55,"Unit Tests · workers":55,"Unit Tests · iam":55,"Unit Tests · oauth-clients":55,"Unit Tests · web-ui":55,"E2E Tests · api":15,"E2E Tests · auth":15,"E2E Tests · backoffice":15,"E2E Tests · console":15,"E2E Tests · customer":15,"App Build · api":15,"App Build · auth":15,"App Build · backoffice":15,"App Build · blueprint":15,"App Build · console":15,"App Build · customer":15,"App Build · workers":15,"Deploy · Infra":30,"Deploy · Database Migration":30,"Deploy · api":30,"Deploy · auth":30,"Deploy · backoffice":30,"Deploy · blueprint":50,"Deploy · console":30,"Deploy · customer":30,"Deploy · workers":30,"Record Deployment":30,"E2E Smoke · api":30,"E2E Smoke · auth":30,"E2E Smoke · backoffice":30,"E2E Smoke · console":30,"E2E Smoke · customer":30,"E2E Smoke · workers":30}'
+          NOTICE_JOB_TIMEOUTS: '{"Setup":15,"Affected Projects":15,"Package Build":15,"Static Checks":55,"Pattern Gates":55,"Unit Tests · api":55,"Unit Tests · auth":55,"Unit Tests · backoffice":55,"Unit Tests · console":55,"Unit Tests · customer":55,"Unit Tests · workers":55,"Unit Tests · iam":55,"Unit Tests · oauth-clients":55,"Unit Tests · web-ui":55,"E2E Tests · api":15,"E2E Tests · auth":15,"E2E Tests · backoffice":15,"E2E Tests · console":15,"E2E Tests · customer":15,"App Build · api":30,"App Build · auth":15,"App Build · backoffice":15,"App Build · blueprint":15,"App Build · console":15,"App Build · customer":15,"App Build · workers":15,"Deploy · Infra":30,"Deploy · Database Migration":30,"Deploy · api":30,"Deploy · auth":30,"Deploy · backoffice":30,"Deploy · blueprint":50,"Deploy · console":30,"Deploy · customer":30,"Deploy · workers":30,"Record Deployment":30,"E2E Smoke · api":30,"E2E Smoke · auth":30,"E2E Smoke · backoffice":30,"E2E Smoke · console":30,"E2E Smoke · customer":30,"E2E Smoke · workers":30}'
           NOTICE_NEEDS: ${{ toJSON(needs) }}
           NOTICE_AUTHOR: ${{ github.actor }}
           NOTICE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}

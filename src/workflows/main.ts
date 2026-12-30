@@ -37,6 +37,9 @@ export const COMMIT_SHA = '${{ github.sha }}'
  */
 export const ARM64_RUNNER = 'ubuntu-24.04-arm'
 
+/** The API's App Build: it installs and builds the project again, inside the image. */
+const IMAGE_TIMEOUT_MINUTES = 30
+
 /** The commit the branch was at before the push; all zeros when it had none. */
 const PUSHED_FROM = '${{ github.event.before }}'
 
@@ -100,6 +103,8 @@ export function renderMain(
 							]
 						: []),
 				],
+				'timeout-minutes':
+					infra.api?.app === app.name ? IMAGE_TIMEOUT_MINUTES : undefined,
 			}),
 		)
 	}

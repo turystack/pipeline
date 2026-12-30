@@ -154,6 +154,7 @@ or when the root `package.json` has no `docker:up`.
 turystack-pipeline generate              # writes .github/workflows/*.yml
 turystack-pipeline check                 # exit 1 on any drift
 turystack-pipeline affected --base origin/main
+turystack-pipeline lint --base origin/main
 ```
 
 - **`generate`** writes every workflow the declaration renders, each opening
@@ -231,7 +232,7 @@ job name is English, every word capitalised; a per-project job ends in
 | Setup | checkout, pnpm, Node, `pnpm install --frozen-lockfile`, the pnpm store cached by the lockfile |
 | Affected Projects | `turystack-pipeline affected`, read by every job after it |
 | Package Build | `domains/*` and `packages/*` in graph order, from a clean checkout — no build output is restored from another commit; the `dist` is handed to the later jobs |
-| Static Checks | Biome · Typecheck · Contract Sync (regenerates the OpenAPI documents and each `~sdk`, the E2E suite's included, fails on a diff) · Pipeline Sync |
+| Static Checks | Biome (the files the change touched; the whole project when a Biome config, or the version of Biome or of a config package, changed) · Typecheck · Contract Sync (regenerates the OpenAPI documents and each `~sdk`, the E2E suite's included, fails on a diff) · Pipeline Sync |
 | Pattern Gates | `turystack-proof structure` |
 | Unit Tests · `<project>` | `test:coverage` — the per-file floor on — of each affected app, package and domain, one run; a domain's job starts the declared service containers (Postgres; DynamoDB local and Redis only when declared) with `TEST_DATABASE_URL` for its database cases; uploads `<project>/coverage` as `coverage-unit-tests-<group>-<name>` |
 | E2E Tests · `<api>` | `test:e2e:smoke` of the affected API: the critical cases of its E2E suite (every case, `test:e2e`, in the Nightly, with 60 minutes), against the API its own setup starts in the job on the declared service containers, with their variables — `E2E_DATABASE_URL` a `<api>_e2e` database the setup creates, migrates and seeds; `.env.example` copied for the shape, `ACCESS_SECRET` and `TEST_API_KEY` minted for the run; with `floci` declared, on the repository's compose instead (`Start Local Services`: `pnpm docker:up`; every local service and Floci, the addresses of `.env.example`, no service container, 25 minutes, the compose's and the Lambda containers' logs on a failure); uploads `e2e-results` as `e2e-tests-app-<api>` |

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
 
@@ -10,6 +11,7 @@ import {
 import { resolveBlueprintFolder } from './blueprint.js'
 import { declarationProblems, type PipelineDeclaration } from './declaration.js'
 import { loadInfraDeclaration } from './infra.js'
+import { lintCommand, lintScope } from './lint.js'
 import { loadDeclaration } from './load.js'
 import { NOTICE_LOCALES } from './notify/messages.js'
 import { NOTICE_EVENTS, notify } from './notify/notify.js'
@@ -24,6 +26,8 @@ const USAGE = `Usage: turystack-pipeline <command> [--root <dir>]
                          app has no infra
   affected --base <ref>  list the project folders changed since <ref>, and
                          hand them to the next jobs through GITHUB_OUTPUT
+  lint --base <ref>      run Biome on the files changed since <ref>, or on the
+                         whole project when the rules themselves changed
   notify --event <event> --locale <locale>
                          post what a run has to say to its Discord channel,
                          by the address in DISCORD_WEBHOOK_PRODUCTION,
@@ -135,6 +139,36 @@ async function main(): Promise<number> {
 		await writeAffectedOutput(projects, process.env.GITHUB_OUTPUT)
 
 		return 0
+	}
+
+	if (command === 'lint') {
+		if (!values.base) {
+			throw new Error('lint needs --base <ref>, e.g. --base origin/main')
+		}
+
+		const scope = await lintScope(root, values.base)
+		const [program, ...parameters] = lintCommand(scope) ?? []
+
+		process.stdout.write(
+			scope.kind === 'everything'
+				? `reading the whole project: ${scope.reason}\n`
+				: `${scope.files.length} file(s) changed since ${values.base}\n`,
+		)
+
+		if (!program) {
+			return 0
+		}
+
+		const { error, status } = spawnSync(program, parameters, {
+			cwd: root,
+			stdio: 'inherit',
+		})
+
+		if (error) {
+			throw error
+		}
+
+		return status ?? 1
 	}
 
 	if (command === 'notify') {

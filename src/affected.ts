@@ -19,7 +19,7 @@ export type CommandRunner = (
 	cwd: string,
 ) => Promise<string>
 
-const runCommand: CommandRunner = async (command, args, cwd) => {
+export const runCommand: CommandRunner = async (command, args, cwd) => {
 	const { stdout } = await exec(command, args, {
 		cwd,
 		maxBuffer: 16 * 1024 * 1024,
@@ -33,7 +33,7 @@ const BOARD_FILE = /^\.board\//
 const BLUEPRINT_DIRECTORY = 'blueprint'
 
 /** What GitHub calls "before" on a branch's first push: there is nothing to compare with. */
-const NO_COMMIT = /^0+$/
+export const NO_COMMIT = /^0+$/
 
 /** A text at the root — the README, the changelog: no project reads one. */
 const ROOT_TEXT = /^[^/]+\.md$/
