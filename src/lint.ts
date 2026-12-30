@@ -5,9 +5,13 @@ const LINT_CONFIG = /(?:^|\/)biome\.jsonc?$/
 
 const LOCKFILE = 'pnpm-lock.yaml'
 
-/** A changed line of the lockfile naming Biome or a config package: the rules are another version. */
+/**
+ * A changed entry of the lockfile for Biome or a package its rules come from:
+ * another version of the rules. Only the entry of the package itself counts —
+ * others name it among their peers, and `nestjs-config` holds no rule.
+ */
 const LINT_PACKAGE =
-	/^[+-](?![+-]).*(?:@biomejs\/|@turystack\/(?:[a-z-]+-)?config@)/m
+	/^[+-] {2}'?(?:@biomejs\/biome|@turystack\/(?:(?:backend|frontend|native)-)?config)@/m
 
 /** Past this many files, the whole project in one run costs the same. */
 const MOST_FILES = 2000

@@ -120,6 +120,17 @@ describe('lintScope', () => {
 		})
 	})
 
+	it('takes no package that only names a config one for the rules', async () => {
+		const entry =
+			"  '@acme/access@1.0.0(@turystack/nestjs-config@1.3.1)(@turystack/config@1.3.0)':\n  '@turystack/nestjs-config@1.4.0':\n"
+
+		commit({
+			'pnpm-lock.yaml': `${LOCKFILE}${entry}`,
+		})
+
+		expect((await lintScope(root, base)).kind).toBe('changed')
+	})
+
 	it('reads everything on the first push of a branch', async () => {
 		expect((await lintScope(root, '0'.repeat(40))).kind).toBe('everything')
 	})
