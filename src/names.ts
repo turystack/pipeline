@@ -6,13 +6,13 @@ import { type Stage, WORKFLOW_FILES, type WorkflowId } from '@turystack/infra'
  *
  * The rule (owner, 2026-11-23): English, every word capitalised, `E2E` always
  * upper case, and a job that runs for one project ends in ` · <project>` —
- * `Unit Tests · console`, `App Build · api`. Two deploy jobs act on no
- * project and end in a target of their own: `Deploy · Infra` and
- * `Deploy · Database Migration`. {@link NAME_RULE} is that rule as a
+ * `Unit Tests · console`, `App Build · api`. Three deploy jobs act on no
+ * project and end in a target of their own: `Deploy · Infra`,
+ * `Deploy · Database Migration` and `Deploy · Database Seed`. {@link NAME_RULE} is that rule as a
  * pattern, and the tests hold every generated name to it.
  */
 export const NAME_RULE =
-	/^[A-Z0-9][A-Za-z0-9]*( [A-Z0-9][A-Za-z0-9]*)*( · ([a-z0-9-]+|Infra|Database Migration))?$/
+	/^[A-Z0-9][A-Za-z0-9]*( [A-Z0-9][A-Za-z0-9]*)*( · ([a-z0-9-]+|Infra|Database Migration|Database Seed))?$/
 
 /**
  * {@link NAME_RULE}, plus the one spelling the pattern cannot see: `E2E` is
@@ -194,9 +194,10 @@ export function stageTitle(stage: Stage): string {
 		: `${stage.charAt(0).toUpperCase()}${stage.slice(1)}`
 }
 
-/** The two deploy targets that are no project. */
+/** The deploy targets that are no project. */
 export const DEPLOY_TARGETS = {
 	databaseMigration: 'Database Migration',
+	databaseSeed: 'Database Seed',
 	infra: 'Infra',
 } as const
 

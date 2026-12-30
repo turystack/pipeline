@@ -271,7 +271,8 @@ function migrationSteps(
 
 /**
  * The deploy of one stage, in the order of roadmap 29: `Deploy · Infra` →
- * `Deploy · Database Migration` → `Deploy · <api>` (waits for `/health`) →
+ * `Deploy · Database Migration` → `Deploy · Database Seed` (when the API
+ * declares `seed`) → `Deploy · <api>` (waits for `/health`) →
  * the workers, each site, the blueprint and each page side by side → `Record
  * Deployment` → `E2E Smoke · <app>` of every deployed app with an E2E suite,
  * side by side. Every job checks out the commit, assumes the stage's role,
@@ -369,11 +370,30 @@ export function deployJobs(options: {
 			],
 			steps: migrationSteps(infra.api, stage),
 		})
+
+		if (infra.api.seed) {
+			deployJob({
+				id: id('deploy-database-seed'),
+				name: `${prefix}${STAGE_NAMES.deploy} · ${DEPLOY_TARGETS.databaseSeed}`,
+				needs: [
+					id('deploy-database-migration'),
+				],
+				steps: [
+					{
+						name: 'Run Seed',
+						run: `pnpm exec turystack-infra seed --stage ${stage}`,
+					},
+				],
+			})
+		}
+
 		deployJob({
 			id: id(`deploy-app-${infra.api.app}`),
 			name: `${prefix}${projectJobName('deploy', infra.api.app)}`,
 			needs: [
-				id('deploy-database-migration'),
+				id(
+					infra.api.seed ? 'deploy-database-seed' : 'deploy-database-migration',
+				),
 			],
 			steps: [
 				deployApiStep(stage, sha),

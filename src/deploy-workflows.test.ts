@@ -321,6 +321,51 @@ describe('main.yml', () => {
 		})
 	})
 
+	it('seeds between the migration and the API in every deploy, only when the API declares it', () => {
+		const seeded = {
+			...ACME_INFRA,
+			api: service({
+				app: 'api',
+				migrate: 'pnpm database:migrate',
+				seed: 'pnpm database:seed',
+			}),
+		}
+
+		for (const [file, prefix, stage] of [
+			[
+				'main.yml',
+				'',
+				'dev',
+			],
+			[
+				'release.yml',
+				'staging-',
+				'stg',
+			],
+			[
+				'release.yml',
+				'production-',
+				'prd',
+			],
+		] as const) {
+			const jobs = workflow(file, seeded).jobs
+			const seed = jobs[`${prefix}deploy-database-seed`]
+
+			expect(seed?.name.endsWith('Deploy · Database Seed')).toBe(true)
+			expect(followsNameRule(seed?.name ?? '')).toBe(true)
+			expect(seed?.needs).toContain(`${prefix}deploy-database-migration`)
+			expect(seed?.steps.at(-1)?.run).toBe(
+				`pnpm exec turystack-infra seed --stage ${stage}`,
+			)
+			expect(jobs[`${prefix}deploy-app-api`]?.needs).toContain(
+				`${prefix}deploy-database-seed`,
+			)
+			expect(
+				workflow(file, ACME_INFRA).jobs[`${prefix}deploy-database-seed`],
+			).toBeUndefined()
+		}
+	})
+
 	it('gives each migration the API names a step of its own, Postgres first, in every deploy', () => {
 		const stepsWith = (migrate: Parameters<typeof service>[0]['migrate']) =>
 			[
